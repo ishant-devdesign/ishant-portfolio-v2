@@ -1,7 +1,32 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Plus, Shuffle, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  closestCenter,
+  DndContext,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DraggableAttributes,
+  type DraggableSyntheticListeners,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  GripVertical,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Shuffle,
+  Trash2,
+} from "lucide-react";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
 import { RevealInView } from "@/components/motion/reveal-in-view";
 import { MediaLightbox } from "@/components/shared/media-lightbox";
@@ -10,7 +35,12 @@ import { SideNavRail } from "@/components/nav/side-nav-rail";
 import { buttonClasses } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { PageHero } from "@/components/ui/page-hero";
-import type { ArchiveBlock, CreativeArchiveItem } from "@/lib/site-config";
+import { cn } from "@/lib/utils";
+import {
+  MISC_ARCHIVE_BLOCK_TITLE,
+  type ArchiveBlock,
+  type CreativeArchiveItem,
+} from "@/lib/site-config";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
@@ -77,6 +107,16 @@ function replaceSubsetOrder<T>(
   });
 }
 
+function isMiscellaneousArchiveBlock(block: Pick<ArchiveBlock, "title">) {
+  return block.title.trim() === MISC_ARCHIVE_BLOCK_TITLE;
+}
+
+function sortArchiveBlocksWithMiscLast(blocks: ArchiveBlock[]) {
+  const regular = blocks.filter((block) => !isMiscellaneousArchiveBlock(block));
+  const miscellaneous = blocks.filter((block) => isMiscellaneousArchiveBlock(block));
+  return [...regular, ...miscellaneous];
+}
+
 function buildArchiveLayoutPayload(items: CreativeArchiveItem[]) {
   const counters = new Map<string, number>();
 
@@ -96,6 +136,66 @@ function buildArchiveLayoutPayload(items: CreativeArchiveItem[]) {
   });
 }
 
+type SortableArchiveBlockSectionProps = {
+  block: ArchiveBlock;
+  index: number;
+  adminMode: boolean;
+  children: (args: {
+    dragHandleProps?: {
+      attributes: DraggableAttributes;
+      listeners: DraggableSyntheticListeners;
+    };
+    pinnedLast: boolean;
+    isDragging: boolean;
+  }) => React.ReactNode;
+};
+
+function SortableArchiveBlockSection({
+  block,
+  index,
+  adminMode,
+  children,
+}: SortableArchiveBlockSectionProps) {
+  const pinnedLast = isMiscellaneousArchiveBlock(block);
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: block.id,
+    disabled: !adminMode || pinnedLast,
+  });
+
+  const style =
+    adminMode && transform
+      ? {
+          transform: CSS.Transform.toString(transform),
+          transition,
+        }
+      : undefined;
+
+  return (
+    <div ref={adminMode ? setNodeRef : undefined} style={style} className="space-y-6">
+      <RevealInView delay={index * 0.04}>
+        {children({
+          dragHandleProps:
+            adminMode && !pinnedLast
+              ? {
+                  attributes,
+                  listeners,
+                }
+              : undefined,
+          pinnedLast,
+          isDragging,
+        })}
+      </RevealInView>
+    </div>
+  );
+}
+
 export function ArchivePageShell({
   initialItems,
   initialBlocks,
@@ -107,7 +207,9 @@ export function ArchivePageShell({
   const adminMode = isAllowedAdmin && viewMode === "admin";
 
   const [items, setItems] = useState<CreativeArchiveItem[]>(initialItems);
-  const [blocks, setBlocks] = useState<ArchiveBlock[]>(initialBlocks ?? []);
+  const [blocks, setBlocks] = useState<ArchiveBlock[]>(() =>
+    sortArchiveBlocksWithMiscLast(initialBlocks ?? []),
+  );
   const [showBlockForm, setShowBlockForm] = useState(false);
   const [newBlockTitle, setNewBlockTitle] = useState("");
   const [newBlockDescription, setNewBlockDescription] = useState("");
@@ -117,11 +219,29 @@ export function ArchivePageShell({
   const [editingBlock, setEditingBlock] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [editingDescription, setEditingDescription] = useState("");
+  const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
+  const [uploadingBlockId, setUploadingBlockId] = useState<string | null>(null);
+  const [uploadingFileCount, setUploadingFileCount] = useState(0);
 
   const confirm = useConfirm();
   const autosaveTimeoutRef = useRef<number | null>(null);
   const clearSavedRef = useRef<number | null>(null);
   const lastSavedPayloadRef = useRef(JSON.stringify(initialItems));
+
+  const blockOrder = useMemo(() => blocks.map((block) => block.id), [blocks]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 8 },
+    }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 250,
+        tolerance: 5,
+      },
+    }),
+  );
 
   useEffect(() => {
     return () => {
@@ -220,7 +340,7 @@ export function ArchivePageShell({
         throw new Error(data.error ?? "create-block-failed");
       }
 
-      setBlocks((current) => [...current, data.block]);
+      setBlocks((current) => sortArchiveBlocksWithMiscLast([...current, data.block]));
       setShowBlockForm(false);
       setNewBlockTitle("");
       setNewBlockDescription("");
@@ -245,26 +365,41 @@ export function ArchivePageShell({
         file.type.startsWith("image/") || file.type.startsWith("video/"),
     );
 
+    if (validFiles.length === 0) {
+      setUploadState("Only image and video files are supported.");
+      window.setTimeout(() => setUploadState(""), 1800);
+      return;
+    }
+
     const oversizedFiles = Array.from(files).filter(
       (file) => file.size > SUPABASE_LIMIT,
     );
 
-    if (oversizedFiles.length > 0) {
-      setUploadState(
-        `${oversizedFiles.length} file(s) exceed 50MB limit and were skipped`,
-      );
-      window.setTimeout(() => setUploadState(""), 3000);
-    }
+    setUploadingBlockId(selectedBlockId ?? null);
+    setUploadingFileCount(validFiles.length);
+    setDragOverBlockId(null);
 
-    const smallFiles = validFiles.filter((file) => file.size <= VERCEL_LIMIT);
-    const largeFiles = validFiles.filter((file) => file.size > VERCEL_LIMIT);
+    try {
+      if (oversizedFiles.length > 0) {
+        setUploadState(
+          `${oversizedFiles.length} file(s) exceed 50MB limit and were skipped`,
+        );
+        window.setTimeout(() => setUploadState(""), 3000);
+      }
 
-    if (smallFiles.length > 0) {
-      await uploadViaVercel(smallFiles, selectedBlockId);
-    }
+      const smallFiles = validFiles.filter((file) => file.size <= VERCEL_LIMIT);
+      const largeFiles = validFiles.filter((file) => file.size > VERCEL_LIMIT);
 
-    if (largeFiles.length > 0) {
-      await uploadViaSignedUrl(largeFiles, selectedBlockId);
+      if (smallFiles.length > 0) {
+        await uploadViaVercel(smallFiles, selectedBlockId);
+      }
+
+      if (largeFiles.length > 0) {
+        await uploadViaSignedUrl(largeFiles, selectedBlockId);
+      }
+    } finally {
+      setUploadingBlockId(null);
+      setUploadingFileCount(0);
     }
   }
 
@@ -536,10 +671,12 @@ export function ArchivePageShell({
 
     if (!data.error) {
       setBlocks((current) =>
-        current.map((block) =>
-          block.id === blockId
-            ? { ...block, title, description: description ?? null }
-            : block,
+        sortArchiveBlocksWithMiscLast(
+          current.map((block) =>
+            block.id === blockId
+              ? { ...block, title, description: description ?? null }
+              : block,
+          ),
         ),
       );
     }
@@ -567,6 +704,61 @@ export function ArchivePageShell({
       method: "DELETE",
     });
   }
+
+  const handleBlockDragOver = (event: React.DragEvent<HTMLElement>, blockId: string) => {
+    if (!adminMode) return;
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    setDragOverBlockId(blockId);
+  };
+
+  const handleBlockDragLeave = (event: React.DragEvent<HTMLElement>, blockId: string) => {
+    if (dragOverBlockId !== blockId) return;
+    const nextTarget = event.relatedTarget;
+    if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
+      return;
+    }
+    setDragOverBlockId((current) => (current === blockId ? null : current));
+  };
+
+  const handleBlockDrop = (event: React.DragEvent<HTMLElement>, blockId: string) => {
+    if (!adminMode) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDragOverBlockId(null);
+    void uploadFiles(event.dataTransfer.files, blockId);
+  };
+
+  const handleBlockReorder = (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveBlockId(null);
+
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = blocks.findIndex((block) => block.id === active.id);
+    const newIndex = blocks.findIndex((block) => block.id === over.id);
+
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(blocks, oldIndex, newIndex);
+    const normalized = sortArchiveBlocksWithMiscLast(reordered).map(
+      (block, index) => ({
+        ...block,
+        sort_order: index + 1,
+      }),
+    );
+
+    setBlocks(normalized);
+
+    void fetch("/api/admin/archive-blocks/reorder", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: normalized.map((block) => block.id) }),
+    }).catch((error) => {
+      console.error("[creative-archive] block reorder failed", error);
+    });
+  };
 
   const archiveSections = blocks.map((block, index) => ({
     id: block.id,
@@ -681,188 +873,280 @@ export function ArchivePageShell({
         ) : null}
 
         <section className="space-y-12 py-12 sm:py-16">
-          <RevealInView>
-            {blocks.length > 0 ? (
-              blocks.map((block) => {
-                const blockItems = items.filter(
-                  (item) => item.block_id === block.id,
-                );
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={(event) => setActiveBlockId(String(event.active.id))}
+            onDragCancel={() => setActiveBlockId(null)}
+            onDragEnd={handleBlockReorder}
+          >
+            <SortableContext items={blockOrder} strategy={verticalListSortingStrategy}>
+              <div
+                className="space-y-12"
+                style={{ touchAction: activeBlockId ? "none" : undefined }}
+              >
+                {blocks.length > 0 ? (
+                  blocks.map((block, index) => {
+                    const blockItems = items.filter(
+                      (item) => item.block_id === block.id,
+                    );
+                    const blockUploading = uploadingBlockId === block.id;
+                    const blockDropActive = dragOverBlockId === block.id;
 
-                return (
-                  <div key={block.id} id={block.id} className="space-y-6">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/8 pb-4">
-                      <div>
-                        <p className="text-[0.66rem] uppercase tracking-[0.34em] text-white/30">
-                          Gallery
-                        </p>
-                      </div>
-
-                      {adminMode ? (
-                        <div className="flex items-center gap-2">
-                          <label
-                            className={buttonClasses({
-                              tone: "ghost",
-                              size: "sm",
-                              className: "cursor-pointer",
-                            })}
-                            data-cursor="pointer"
-                          >
-                            <ImagePlus className="size-4" />
-                            Add media
-                            <input
-                              type="file"
-                              accept="image/*,video/*"
-                              multiple
-                              className="hidden"
-                              onChange={(event) =>
-                                void uploadFiles(event.target.files, block.id)
-                              }
-                            />
-                          </label>
-
-                          <button
-                            type="button"
-                            onClick={() => void confirmDeleteBlock(block.id)}
-                            className={buttonClasses({
-                              tone: "danger",
-                              size: "sm",
-                            })}
-                          >
-                            <Trash2 className="size-4" />
-                          </button>
-                        </div>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-col gap-2 border-b border-white/8 pb-4">
-                      {adminMode && editingBlock === block.id ? (
-                        <>
-                          <input
-                            value={editingTitle}
-                            onChange={(event) =>
-                              setEditingTitle(event.target.value)
-                            }
-                            onBlur={() =>
-                              void updateBlock(
-                                block.id,
-                                editingTitle,
-                                editingDescription,
-                              )
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === "Enter") {
-                                void updateBlock(
-                                  block.id,
-                                  editingTitle,
-                                  editingDescription,
-                                );
-                              }
-
-                              if (event.key === "Escape") {
-                                setEditingBlock(null);
-                              }
-                            }}
-                            className="w-full bg-transparent text-2xl font-semibold text-white outline-none"
-                            autoFocus
-                          />
-
-                          <textarea
-                            value={editingDescription}
-                            onChange={(event) =>
-                              setEditingDescription(event.target.value)
-                            }
-                            onBlur={() =>
-                              void updateBlock(
-                                block.id,
-                                editingTitle,
-                                editingDescription,
-                              )
-                            }
-                            className="w-full bg-transparent text-sm leading-6 text-white/54 outline-none"
-                            rows={2}
-                          />
-                        </>
-                      ) : adminMode ? (
-                        <>
-                          <h2
-                            className="cursor-pointer text-2xl font-semibold text-white"
-                            onClick={() => {
-                              setEditingBlock(block.id);
-                              setEditingTitle(block.title);
-                              setEditingDescription(block.description ?? "");
-                            }}
-                          >
-                            {block.title}
-                          </h2>
-
-                          {block.description ? (
-                            <p className="text-sm leading-6 text-white/54">
-                              {block.description}
-                            </p>
-                          ) : null}
-                        </>
-                      ) : (
-                        <>
-                          <h2 className="text-2xl font-semibold text-white">
-                            {block.title}
-                          </h2>
-
-                          {block.description ? (
-                            <p className="text-sm leading-6 text-white/54">
-                              {block.description}
-                            </p>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
-
-                    {blockItems.length > 0 ? (
-                      <MediaMasonry
-                        items={blockItems}
-                        onItemClick={(itemId) =>
-                          setActiveIndex(
-                            items.findIndex((item) => item.id === itemId),
-                          )
-                        }
+                    return (
+                      <SortableArchiveBlockSection
+                        key={block.id}
+                        block={block}
+                        index={index}
                         adminMode={adminMode}
-                        onReorder={(nextBlockItems) => {
-                          setItems((current) =>
-                            replaceSubsetOrder(
-                              current,
-                              nextBlockItems,
-                              (item) => item.block_id === block.id,
-                            ),
-                          );
-                        }}
-                        onDeleteItem={(itemId) => {
-                          const globalIndex = items.findIndex(
-                            (item) => item.id === itemId,
-                          );
+                      >
+                        {({ dragHandleProps, pinnedLast, isDragging }) => (
+                          <article
+                            id={block.id}
+                            onDragEnter={(event) => handleBlockDragOver(event, block.id)}
+                            onDragOver={(event) => handleBlockDragOver(event, block.id)}
+                            onDragLeave={(event) => handleBlockDragLeave(event, block.id)}
+                            onDrop={(event) => handleBlockDrop(event, block.id)}
+                            className={cn(
+                              "relative space-y-6 rounded-[2rem] transition-colors duration-200",
+                              blockDropActive && "bg-white/[0.02]",
+                              isDragging && "opacity-80",
+                            )}
+                          >
+                            {adminMode && (blockDropActive || blockUploading) ? (
+                              <div className="pointer-events-none absolute inset-0 z-[2] rounded-[2rem] border border-dashed border-white/14 bg-white/[0.03] backdrop-blur-[2px]">
+                                <div className="flex h-full items-center justify-center p-6">
+                                  <div className="rounded-full border border-white/10 bg-black/45 px-4 py-2 text-sm text-white/72 backdrop-blur-xl">
+                                    <span className="inline-flex items-center gap-2">
+                                      <Loader2 className="size-4 animate-spin" />
+                                      {blockUploading
+                                        ? `Uploading ${uploadingFileCount} file${uploadingFileCount === 1 ? "" : "s"}…`
+                                        : "Drop images or videos to upload"}
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+                            ) : null}
 
-                          if (globalIndex !== -1) {
-                            void deleteItem(globalIndex);
-                          }
-                        }}
-                      />
-                    ) : adminMode ? (
-                      <div className="rounded-[1.2rem] border border-white/10 bg-white/[0.02] p-4 text-center">
-                        <p className="text-sm text-white/44">
-                          No items in this block yet. Use the "Add media" button
-                          above to upload.
-                        </p>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              })
-            ) : (
-              <div className="rounded-[1.6rem] border border-white/10 bg-white/[0.03] p-8 text-center">
-                <p className="text-base text-white/56">
-                  No creative work has been added yet.
-                </p>
+                            <div className="relative z-[1] flex flex-wrap items-center justify-between gap-3 border-b border-white/8 pb-4">
+                              <div>
+                                <p className="text-[0.66rem] uppercase tracking-[0.34em] text-white/30">
+                                  Gallery
+                                </p>
+                              </div>
+
+                              {adminMode ? (
+                                <div className="flex items-center gap-2">
+                                  {pinnedLast ? (
+                                    <span className="rounded-full border border-white/10 px-3 py-1 text-[11px] text-white/42">
+                                      Pinned last
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className={buttonClasses({
+                                        tone: "muted",
+                                        iconOnly: true,
+                                        className: "shrink-0 cursor-grab active:cursor-grabbing",
+                                      })}
+                                      title="Drag to reorder block"
+                                      aria-label={`Drag ${block.title} to reorder`}
+                                      {...(dragHandleProps?.attributes ?? {})}
+                                      {...(dragHandleProps?.listeners ?? {})}
+                                    >
+                                      <GripVertical className="size-4" />
+                                    </button>
+                                  )}
+
+                                  <label
+                                    className={buttonClasses({
+                                      tone: "ghost",
+                                      size: "sm",
+                                      className: cn(
+                                        "cursor-pointer",
+                                        blockUploading && "pointer-events-none opacity-60",
+                                      ),
+                                    })}
+                                    data-cursor="pointer"
+                                  >
+                                    {blockUploading ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                      <ImagePlus className="size-4" />
+                                    )}
+                                    {blockUploading ? "Uploading…" : "Add media"}
+                                    <input
+                                      type="file"
+                                      accept="image/*,video/*"
+                                      multiple
+                                      className="hidden"
+                                      onChange={(event) =>
+                                        void uploadFiles(event.target.files, block.id)
+                                      }
+                                    />
+                                  </label>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => void confirmDeleteBlock(block.id)}
+                                    className={buttonClasses({
+                                      tone: "danger",
+                                      size: "sm",
+                                    })}
+                                  >
+                                    <Trash2 className="size-4" />
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+
+                            <div className="relative z-[1] flex flex-col gap-2 border-b border-white/8 pb-4">
+                              {adminMode && editingBlock === block.id ? (
+                                <>
+                                  <input
+                                    value={editingTitle}
+                                    onChange={(event) =>
+                                      setEditingTitle(event.target.value)
+                                    }
+                                    onBlur={() =>
+                                      void updateBlock(
+                                        block.id,
+                                        editingTitle,
+                                        editingDescription,
+                                      )
+                                    }
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Enter") {
+                                        void updateBlock(
+                                          block.id,
+                                          editingTitle,
+                                          editingDescription,
+                                        );
+                                      }
+
+                                      if (event.key === "Escape") {
+                                        setEditingBlock(null);
+                                      }
+                                    }}
+                                    className="w-full bg-transparent text-2xl font-semibold text-white outline-none"
+                                    autoFocus
+                                  />
+
+                                  <textarea
+                                    value={editingDescription}
+                                    onChange={(event) =>
+                                      setEditingDescription(event.target.value)
+                                    }
+                                    onBlur={() =>
+                                      void updateBlock(
+                                        block.id,
+                                        editingTitle,
+                                        editingDescription,
+                                      )
+                                    }
+                                    className="w-full bg-transparent text-sm leading-6 text-white/54 outline-none"
+                                    rows={2}
+                                  />
+                                </>
+                              ) : adminMode ? (
+                                <>
+                                  <h2
+                                    className="cursor-pointer text-2xl font-semibold text-white"
+                                    onClick={() => {
+                                      setEditingBlock(block.id);
+                                      setEditingTitle(block.title);
+                                      setEditingDescription(block.description ?? "");
+                                    }}
+                                  >
+                                    {block.title}
+                                  </h2>
+
+                                  {block.description ? (
+                                    <p className="text-sm leading-6 text-white/54">
+                                      {block.description}
+                                    </p>
+                                  ) : null}
+                                </>
+                              ) : (
+                                <>
+                                  <h2 className="text-2xl font-semibold text-white">
+                                    {block.title}
+                                  </h2>
+
+                                  {block.description ? (
+                                    <p className="text-sm leading-6 text-white/54">
+                                      {block.description}
+                                    </p>
+                                  ) : null}
+                                </>
+                              )}
+                            </div>
+
+                            <div className="relative z-[1]">
+                              {blockItems.length > 0 ? (
+                                <MediaMasonry
+                                  items={blockItems}
+                                  onItemClick={(itemId) =>
+                                    setActiveIndex(
+                                      items.findIndex((item) => item.id === itemId),
+                                    )
+                                  }
+                                  adminMode={adminMode}
+                                  onReorder={(nextBlockItems) => {
+                                    setItems((current) =>
+                                      replaceSubsetOrder(
+                                        current,
+                                        nextBlockItems,
+                                        (item) => item.block_id === block.id,
+                                      ),
+                                    );
+                                  }}
+                                  onDeleteItem={(itemId) => {
+                                    const globalIndex = items.findIndex(
+                                      (item) => item.id === itemId,
+                                    );
+
+                                    if (globalIndex !== -1) {
+                                      void deleteItem(globalIndex);
+                                    }
+                                  }}
+                                />
+                              ) : adminMode ? (
+                                <div
+                                  className={cn(
+                                    "rounded-[1.2rem] border bg-white/[0.02] p-4 text-center transition-colors",
+                                    blockDropActive
+                                      ? "border-dashed border-white/22 bg-white/[0.04]"
+                                      : "border border-white/10",
+                                  )}
+                                >
+                                  <p className="text-sm text-white/44">
+                                    {blockUploading
+                                      ? `Uploading ${uploadingFileCount} file${uploadingFileCount === 1 ? "" : "s"}…`
+                                      : blockDropActive
+                                        ? "Drop images or videos here to upload into this block."
+                                        : 'No items in this block yet. Use the "Add media" button or drag files into this block.'}
+                                  </p>
+                                </div>
+                              ) : null}
+                            </div>
+                          </article>
+                        )}
+                      </SortableArchiveBlockSection>
+                    );
+                  })
+                ) : (
+                  <RevealInView>
+                    <div className="rounded-[1.6rem] border border-white/10 bg-white/[0.03] p-8 text-center">
+                      <p className="text-base text-white/56">
+                        No creative work has been added yet.
+                      </p>
+                    </div>
+                  </RevealInView>
+                )}
               </div>
-            )}
-          </RevealInView>
+            </SortableContext>
+          </DndContext>
         </section>
       </main>
 

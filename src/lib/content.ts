@@ -2,6 +2,8 @@ import "server-only";
 
 import {
   blankSiteSettings,
+  MISC_ARCHIVE_BLOCK_DESCRIPTION,
+  MISC_ARCHIVE_BLOCK_TITLE,
   type Blog,
   type Certification,
   type CreativeArchiveItem,
@@ -250,6 +252,19 @@ function spreadLegacyColumns<T extends LegacyColumnRow>(
     ...row,
     column_index: index % columnCount,
   }));
+}
+
+function sortArchiveBlocksWithMiscLast<T extends { title: string; sort_order: number }>(
+  rows: T[],
+) {
+  const sorted = rows.slice().sort((a, b) => a.sort_order - b.sort_order);
+  const miscellaneous = sorted.filter(
+    (row) => row.title.trim() === MISC_ARCHIVE_BLOCK_TITLE,
+  );
+  const regular = sorted.filter(
+    (row) => row.title.trim() !== MISC_ARCHIVE_BLOCK_TITLE,
+  );
+  return [...regular, ...miscellaneous];
 }
 
 export async function getLiveSiteSettings(): Promise<SiteSettings> {
@@ -880,10 +895,46 @@ export async function getLiveArchiveBlocks() {
     return [];
   }
 
-  const rows = data ?? [];
-  logFetch("archive_blocks", `Fetched ${rows.length} rows.`);
+  let rows = (data ?? []) as Array<{
+    id: string;
+    title: string;
+    description?: string | null;
+    sort_order: number;
+  }>;
 
-  return rows.map((row) => ({
+  const hasMiscellaneousBlock = rows.some(
+    (row) => row.title.trim() === MISC_ARCHIVE_BLOCK_TITLE,
+  );
+
+  if (!hasMiscellaneousBlock) {
+    const nextSortOrder =
+      rows.reduce((max, row) => Math.max(max, row.sort_order ?? 0), 0) + 1;
+
+    const { data: inserted, error: insertError } = await supabase
+      .from("archive_blocks")
+      .insert({
+        title: MISC_ARCHIVE_BLOCK_TITLE,
+        description: MISC_ARCHIVE_BLOCK_DESCRIPTION,
+        sort_order: nextSortOrder,
+      })
+      .select("id, title, description, sort_order")
+      .single();
+
+    if (insertError) {
+      logFetch(
+        "archive_blocks",
+        "Failed to auto-create miscellaneous block.",
+        insertError.message,
+      );
+    } else if (inserted) {
+      rows = [...rows, inserted];
+    }
+  }
+
+  const sortedRows = sortArchiveBlocksWithMiscLast(rows);
+  logFetch("archive_blocks", `Fetched ${sortedRows.length} rows.`);
+
+  return sortedRows.map((row) => ({
     id: row.id,
     title: row.title,
     description: row.description,

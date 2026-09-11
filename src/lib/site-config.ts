@@ -140,6 +140,11 @@ export type ArchiveBlock = {
   sort_order: number;
 };
 
+export const MISC_ARCHIVE_BLOCK_TITLE =
+  "Miscellaneous — Experiments & One-Off Designs";
+export const MISC_ARCHIVE_BLOCK_DESCRIPTION =
+  "A collection of independent design experiments, personal explorations, quick concepts, and one-off creative work that didn’t belong to a larger project. These pieces reflect experimentation with different visual styles, typography, layouts, branding ideas, social content, and digital design approaches.";
+
 export const staticArchiveAssets: CreativeArchiveItem[] = [
   {
     id: "static-1",
