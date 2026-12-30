@@ -46,13 +46,14 @@ export function blogRevision(blog: Blog, isNew: boolean) {
 }
 
 const urlField = /^(heroImage|url|src|href|poster|[a-z]+Url)$/i;
+const credentialParameter = /^(token|access_token|refresh_token|signature|sig|api[_-]?key|password|authorization|x-amz-.+|x-goog-.+)$/i;
 
 function unsafeMedia(value: string) {
   if (/^(blob:|data:|file:|javascript:)/i.test(value.trim()) || value.length > 8192) return true;
   try {
     const url = new URL(value, "https://portfolio.invalid");
     return Boolean(url.username || url.password || /\/storage\/v1\/(?:object\/sign|upload\/sign)\//i.test(url.pathname) ||
-      [...url.searchParams.keys()].some(k => /^(token|access_token|refresh_token|signature|sig|api[_-]?key|password|authorization|x-amz-.+|x-goog-.+)$/i.test(k)));
+      [...url.searchParams.keys(), ...new URLSearchParams(url.hash.slice(1)).keys()].some(k => credentialParameter.test(k)));
   } catch { return false; }
 }
 
@@ -99,14 +100,15 @@ export function readBlogDraft(storage: StoragePort | null, key: string): { recor
   } catch { return { record: null, unavailable: true }; }
 }
 
-export function storeBlogDraft(storage: StoragePort | null, key: string, base: string, fields: DraftFields) {
+export function storeBlogDraft(storage: StoragePort | null, key: string, base: string, fields: DraftFields, previouslyOmitted = false) {
   if (!storage) return { stored: false, omittedMedia: false };
   try {
     const safe = sanitizeFields(fields);
-    const raw = JSON.stringify({ version: 1, base, ...safe } satisfies DraftRecord);
-    if (raw.length > MAX_RECORD) return { stored: false, omittedMedia: safe.omittedMedia };
+    const omittedMedia = safe.omittedMedia || previouslyOmitted;
+    const raw = JSON.stringify({ version: 1, base, fields: safe.fields, omittedMedia } satisfies DraftRecord);
+    if (raw.length > MAX_RECORD) return { stored: false, omittedMedia };
     storage.setItem(key, raw);
-    return { stored: true, omittedMedia: safe.omittedMedia };
+    return { stored: true, omittedMedia };
   } catch { return { stored: false, omittedMedia: false }; }
 }
 
