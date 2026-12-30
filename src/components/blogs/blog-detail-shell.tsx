@@ -26,10 +26,11 @@ import { AutoGrowTextarea } from "@/components/admin/auto-grow-textarea";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
 import { buttonClasses } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { BLOG_BLOCK_TYPES, createEmptyBlog } from "@/lib/editor";
+import { BLOG_BLOCK_TYPES } from "@/lib/editor";
 import { readingTimeLabel } from "@/lib/reading-time";
 import type { Blog, HomeSectionItem } from "@/lib/site-config";
-import { slugify } from "@/lib/utils";
+import { blogRevision } from "@/lib/blog-session-draft";
+import { useBlogSessionDraft } from "./use-blog-session-draft";
 
 function toSectionId(value: string) {
   return value
@@ -38,24 +39,31 @@ function toSectionId(value: string) {
     .replace(/(^-|-$)/g, "");
 }
 
-export function BlogDetailShell({
+type BlogDetailProps = {
+  blog: Blog;
+  nextBlog: Pick<Blog, "slug" | "title" | "heroImage" | "publishedLabel"> | null;
+  tagSuggestions: string[];
+  isNew?: boolean;
+};
+
+export function BlogDetailShell(props: BlogDetailProps) {
+  const { user, isAllowedAdmin, viewMode, identityResolved } = useAdminSession();
+  const editorUserId = isAllowedAdmin && identityResolved !== false ? user?.id ?? null : null;
+  const isEditing = Boolean(editorUserId && viewMode === "admin");
+  const identity = JSON.stringify([editorUserId, props.isNew ? null : props.blog.slug, blogRevision(props.blog, Boolean(props.isNew))]);
+  return <BlogDetailEditor key={identity} {...props} editorUserId={editorUserId} isEditing={isEditing} />;
+}
+
+function BlogDetailEditor({
   blog: initialBlog,
   nextBlog,
   tagSuggestions,
   isNew = false,
-}: {
-  blog: Blog;
-  nextBlog: Pick<
-    Blog,
-    "slug" | "title" | "heroImage" | "publishedLabel"
-  > | null;
-  tagSuggestions: string[];
-  isNew?: boolean;
-}) {
-  const { isAllowedAdmin, viewMode } = useAdminSession();
-  const isEditing = isAllowedAdmin && viewMode === "admin";
+  editorUserId,
+  isEditing,
+}: BlogDetailProps & { editorUserId: string | null; isEditing: boolean }) {
   const articleRef = useRef<HTMLElement | null>(null);
-  const [blog, setBlog] = useState<Blog>(initialBlog ?? createEmptyBlog());
+  const { blog, setBlog, notice, omittedMedia, discard, restoreStale, markSaved, clearDeleted } = useBlogSessionDraft(initialBlog, isNew, editorUserId, isEditing);
   const [saveState, setSaveState] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
@@ -91,13 +99,14 @@ export function BlogDetailShell({
     setSaveState("saving");
 
     try {
-      const response = await fetch(`/api/admin/blogs/${blog.slug}`, {
+      const response = await fetch(`/api/admin/blogs/${initialBlog.slug}`, {
         method: "DELETE",
       });
 
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "delete-failed");
 
+      clearDeleted();
       window.location.href = "/blogs";
     } catch (error) {
       console.error("[blog-editor] delete failed", error);
@@ -106,9 +115,11 @@ export function BlogDetailShell({
   }
 
   async function saveBlog(nextStatus?: Blog["status"]) {
+    if (saveState === "saving" || notice === "stale") return;
     setSaveState("saving");
 
     try {
+      const submitted = { ...blog, status: nextStatus ?? blog.status };
       const payload = {
         title: blog.title,
         excerpt: blog.excerpt,
@@ -126,7 +137,7 @@ export function BlogDetailShell({
 
       const endpoint = isNew
         ? "/api/admin/blogs"
-        : `/api/admin/blogs/${blog.slug}`;
+        : `/api/admin/blogs/${initialBlog.slug}`;
       const method = isNew ? "POST" : "PATCH";
       const response = await fetch(endpoint, {
         method,
@@ -137,12 +148,12 @@ export function BlogDetailShell({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "save-failed");
 
-      if (data.slug && data.slug !== blog.slug) {
+      markSaved(submitted, data.slug || initialBlog.slug);
+      if (data.slug && (isNew || data.slug !== initialBlog.slug)) {
         window.location.href = `/blogs/${data.slug}`;
         return;
       }
 
-      setBlog((current) => ({ ...current, status: payload.status }));
       setSaveState("saved");
       window.setTimeout(() => setSaveState("idle"), 1200);
     } catch (error) {
@@ -164,7 +175,7 @@ export function BlogDetailShell({
               <p>
                 {isNew ? "Creating new blog" : `Editing blog: ${blog.title}`}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-white/44">
                   {saveState === "saving"
                     ? "Saving…"
@@ -176,6 +187,7 @@ export function BlogDetailShell({
                 </span>
                 <button
                   type="button"
+                  disabled={saveState === "saving" || notice === "stale"}
                   onClick={() => saveBlog("draft")}
                   className={buttonClasses({ tone: "ghost", size: "sm" })}
                 >
@@ -183,6 +195,7 @@ export function BlogDetailShell({
                 </button>
                 <button
                   type="button"
+                  disabled={saveState === "saving" || notice === "stale"}
                   onClick={() => saveBlog("published")}
                   className={buttonClasses({ tone: "primary", size: "sm" })}
                 >
@@ -198,6 +211,21 @@ export function BlogDetailShell({
                   </button>
                 ) : null}
               </div>
+              {notice !== "none" ? (
+                <div role="status" className="flex w-full flex-wrap items-center gap-2 border-t border-white/8 pt-3 text-xs text-white/58">
+                  <span className="flex-1">
+                    {notice === "stale" ? "An unsaved draft exists, but the saved article has changed. Restore it into the editor to review, or discard it before saving."
+                      : notice === "unavailable" ? "Temporary draft recovery is unavailable for the latest edits. Save before leaving."
+                      : notice === "recovered" ? "Recovered unsaved edits. Nothing has been published."
+                      : "Unsaved edits kept in this browser tab until it closes."}
+                    {omittedMedia ? " Temporary or signed media URLs were not kept; re-add them before saving." : ""}
+                  </span>
+                  {notice === "stale" ? <button type="button" onClick={restoreStale} className={buttonClasses({ tone: "muted", size: "sm" })}>Restore older draft</button> : null}
+                  <button type="button" onClick={async () => {
+                    if (await confirm({ title: "Discard unsaved draft?", message: notice === "stale" ? "Remove the older recovery copy." : "Revert to the last saved version and remove the temporary recovery copy.", confirmLabel: "Discard" })) discard();
+                  }} className={buttonClasses({ tone: "ghost", size: "sm" })}>Discard recovery</button>
+                </div>
+              ) : null}
             </div>
           </section>
         ) : null}
@@ -222,7 +250,6 @@ export function BlogDetailShell({
                     setBlog((c) => ({
                       ...c,
                       title: value,
-                      slug: slugify(value) || c.slug,
                     }))
                   }
                   placeholder="Blog title"

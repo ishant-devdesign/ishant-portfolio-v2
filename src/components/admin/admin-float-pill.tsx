@@ -5,6 +5,7 @@ import { animate, motion, useMotionValue, AnimatePresence } from "framer-motion"
 import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, Grip, Settings2, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
+import { clearBlogDrafts } from "@/lib/blog-session-draft";
 import { buttonClasses } from "@/components/ui/button";
 
 export function AdminFloatPill() {
@@ -146,6 +147,7 @@ export function AdminFloatPill() {
           <button
             type="button"
             onClick={() => {
+              clearBlogDrafts();
               window.location.assign("/auth/sign-out");
             }}
             className={buttonClasses({ tone: "muted", size: "sm" })}
