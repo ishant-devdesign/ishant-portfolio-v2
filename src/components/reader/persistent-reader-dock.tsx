@@ -65,8 +65,8 @@ export function PersistentReaderDock(){
         </div>
         <div data-cursor data-reader-progress-pill className={cn(pillClass,"h-11 min-w-0 flex-1 basis-0 gap-1 p-1 sm:h-12")}>
           <button type="button" className="shrink-0 select-none rounded-full px-2 py-3 text-[11px] font-medium text-white/80 hover:bg-white/10 hover:text-white sm:p-3 sm:text-xs" aria-label="Playback speed" onClick={reader.cycleRate}>{reader.rate} ×</button>
-          <div data-reader-timeline className="group relative h-6 min-w-[1rem] flex-1 touch-none min-[360px]:min-w-[2rem] rounded-full focus-within:outline-2 focus-within:outline-white/70">
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/25">
+          <div data-reader-timeline className="group relative h-6 min-w-[1rem] flex-1 touch-none min-[360px]:min-w-[2rem] rounded-full">
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 group-has-[:focus-visible]:bg-white/50">
               <div data-reader-timeline-fill className={cn("h-full rounded-full bg-white",seek===null&&"transition-[width] duration-200")} style={{width:`${progress}%`}}/>
             </div>
             <input data-cursor-snap-parent="true" type="range" min={0} max={100} value={progress} disabled={busy||Boolean(error)} onChange={event=>setSeek(Number(event.currentTarget.value))} onPointerUp={commitSeek} onKeyUp={commitSeek} onBlur={commitSeek} aria-label="Reading progress" className="absolute inset-0 h-full w-full cursor-pointer opacity-0"/>

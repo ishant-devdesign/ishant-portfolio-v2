@@ -27,7 +27,7 @@ export function NextEntryCard({
     (previewType === "blog" ? "Continue reading" : "Open case study");
 
   return (
-    <ListenCard href={href} title={title}>
+    <ListenCard href={href} title={title} placement="next">
     <Link
       href={href}
       className="group relative block overflow-hidden rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] outline-none transition-[border-color,background-color] duration-500 ease-out hover:border-white/18 hover:bg-white/[0.03] focus-visible:border-white/28 focus-visible:ring-2 focus-visible:ring-white/16"
@@ -53,8 +53,8 @@ export function NextEntryCard({
             <p className="mt-2 text-sm leading-6 text-white/45">{meta}</p>
           ) : null}
 
-          <div className="mt-auto pt-6">
-            <span className="inline-flex items-center gap-2 text-sm text-white/60 transition-colors duration-500 group-hover:text-white">
+          <div data-next-card-cta className="mt-auto flex min-w-0 items-center justify-between gap-3 pt-6 -mr-2 sm:-mr-3 md:mr-0">
+            <span className="inline-flex min-w-0 items-center gap-2 text-sm text-white/60 transition-colors duration-500 group-hover:text-white">
               <span className="relative">
                 {cta}
                 <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-amber-200/70 transition-all duration-500 ease-out group-hover:w-full" />
@@ -64,6 +64,7 @@ export function NextEntryCard({
                 className="transform-gpu transition-transform duration-500 ease-out group-hover:translate-x-1 motion-reduce:transform-none"
               />
             </span>
+            <span data-next-listen-slot aria-hidden="true" className="size-10 shrink-0" />
           </div>
         </div>
 

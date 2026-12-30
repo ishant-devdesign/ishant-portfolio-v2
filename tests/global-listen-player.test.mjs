@@ -113,6 +113,8 @@ test("shared reader fetches only on play and preserves playback across routes",a
     if(!ring||!pill)return false;const r=ring.getBoundingClientRect(),p=pill.getBoundingClientRect();
     return Math.abs(r.width-p.width)<2&&Math.abs(r.height-p.height)<2&&Math.abs(r.x-p.x)<2&&Math.abs(r.y-p.y)<2;
   });
+  await range.focus();
+  assert.equal(await page.locator("[data-reader-timeline]").evaluate(el=>getComputedStyle(el).outlineStyle),"none","focused scrubber has no additional outline");
   const dot=await page.locator("[data-custom-cursor-dot]").boundingBox(),trackBox=await range.boundingBox();
   assert.ok(dot&&trackBox&&Math.abs(dot.x+dot.width/2-trackBox.x-trackBox.width/2)<2,"inner dot follows the timeline pointer");
   const speed=dock.getByRole("button",{name:"Playback speed"});await speed.hover();
@@ -179,6 +181,8 @@ test("shared reader fetches only on play and preserves playback across routes",a
   await dock.getByRole("button",{name:"Minimize audio player"}).click();await mini.waitFor();
   const miniBox=await mini.boundingBox();assert.ok(miniBox&&miniBox.x<30&&miniBox.y>760&&miniBox.y+miniBox.height<=844,"mobile player sits in lower-left");
   await mini.click();await dock.waitFor();
+  await dock.getByRole("slider",{name:"Reading progress"}).click();
+  assert.equal(await page.locator("[data-reader-timeline]").evaluate(el=>getComputedStyle(el).outlineStyle),"none","mouse scrubbing does not leave an outline");
   await dock.getByRole("button",{name:"Stop and close reader"}).click();
  }finally{await browser.close()}
 });

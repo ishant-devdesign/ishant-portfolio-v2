@@ -13,9 +13,10 @@ test("featured cards reserve only a fixed icon slot in their metadata row",async
  import React from "react";
  import {createRoot} from "react-dom/client";
  import {EditorialPreviewCard} from "@/components/content/editorial-preview-card";
+ import {NextEntryCard} from "@/components/content/next-entry-card";
  const project={slug:"project-featured",title:"Designing a Frontend for Complex Cybersecurity Workflows",summary:"Making complex interactions clear and accessible for everyday workflows.",sector:"Cybersecurity",role:"Co-Founder & Frontend Engineer",yearLabel:"2026",tags:["Frontend","Engineering","UI/UX","React","TypeScript","Motion"],heroImage:"/cover.svg",status:"published",featured:true,publishedLabel:"Published",publishedAt:"Dec 2026",contentBlocks:[]};
  const blog={...project,slug:"blog-featured",title:"Data Tables That Stay Usable at Scale",excerpt:"Keep sorting, filtering and pagination predictable for real users.",readingTime:"7 min read",tags:["Frontend","Accessibility","Engineering"],sections:[]};
- createRoot(document.getElementById("root")).render(<div className="mx-auto max-w-[1300px] space-y-5 p-4"><EditorialPreviewCard kind="project" entry={project} featured cursorLabel="View project"/><EditorialPreviewCard kind="blog" entry={blog} featured cursorLabel="Read"/><EditorialPreviewCard kind="project" entry={{...project,slug:"small-project",featured:false}} cursorLabel="View project"/><EditorialPreviewCard kind="project" entry={{...project,slug:"draft-project",status:"draft"}} featured cursorLabel="View project"/></div>);
+ createRoot(document.getElementById("root")).render(<div className="mx-auto max-w-[1300px] space-y-5 p-4"><EditorialPreviewCard kind="project" entry={project} featured cursorLabel="View project"/><EditorialPreviewCard kind="blog" entry={blog} featured cursorLabel="Read"/><EditorialPreviewCard kind="project" entry={{...project,slug:"small-project",featured:false}} cursorLabel="View project"/><EditorialPreviewCard kind="project" entry={{...project,slug:"draft-project",status:"draft"}} featured cursorLabel="View project"/><NextEntryCard href="/blogs/next" eyebrow="Next post" title="Continue reading this example" meta="Dec 2026" image="/cover.svg" cursorLabel="Read" previewType="blog"/></div>);
  `,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,format:"iife",jsx:"automatic",plugins:[{name:"fixture",setup(p){
  const adapters={"next/link":'export default function Link({href,children,...rest}){return <a href={href} {...rest}>{children}</a>}',"next/image":'export default function Image({fill,...rest}){return <img {...rest}/>}',"./reader-provider":'export function useListenMenu(){return {source:null,loading:false,sessionActive:false,browserVoices:[],start(){},toggle(){}}}'};
  p.onResolve({filter:/.*/},a=>Object.hasOwn(adapters,a.path)?{path:a.path,namespace:"fixture"}:undefined);
@@ -47,11 +48,25 @@ test("featured cards reserve only a fixed icon slot in their metadata row",async
       assert.equal(Math.round(slot.width),40);
       assert.ok(Math.abs(slot.x-button.x)<=2&&Math.abs(slot.y-button.y)<=2,`flush at ${width}: ${JSON.stringify({slot,button,row,meta})}`);
       assert.ok(Math.abs(row.width-meta.width-slot.width-12)<=2,"metadata uses remaining width");
-      assert.ok(Math.abs(await card.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom))-(width>=640?16:12))<=1,"no blanket padding");
+      const padding=width>=640?16:12;
+      assert.ok(Math.abs(await card.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom))-padding)<=1,"no blanket padding");
+      const bounds=await card.boundingBox();
+      assert.ok(Math.abs(bounds.x+bounds.width-button.x-button.width-padding)<=2,"icon uses single outer inset");
     }
     const small=page.locator('a[href="/projects/small-project"]');
     assert.equal(await small.locator("[data-featured-listen-slot]").count(),0);
-    assert.equal(await small.locator("xpath=../button[@data-listen-card-trigger]").count(),1);
+    const smallSlot=await small.locator("[data-grid-listen-slot]").boundingBox(),smallButton=await small.locator("xpath=../button[@data-listen-card-trigger]").boundingBox(),smallBox=await small.boundingBox();
+    assert.ok(smallSlot&&smallButton&&smallBox);
+    assert.ok(Math.abs(smallSlot.x-smallButton.x)<=2&&Math.abs(smallSlot.y-smallButton.y)<=2,"small card button aligns with tags");
+    assert.ok(Math.abs(smallBox.x+smallBox.width-smallButton.x-smallButton.width-(width>=640?16:12))<=2,"small card has one edge inset");
+    assert.ok(Math.abs(await small.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom))-(width>=640?16:12))<=1,"no bottom padding strip on small cards");
+    const next=page.locator('a[href="/blogs/next"]');await next.scrollIntoViewIfNeeded();
+    const nextButton=next.locator("xpath=../button[@data-listen-card-trigger]");
+    await nextButton.waitFor({state:"visible"});
+    const [nextSlotBox,nextButtonBox,ctaBox]=await Promise.all([next.locator("[data-next-listen-slot]").boundingBox(),nextButton.boundingBox(),next.getByText("Continue reading",{exact:true}).boundingBox()]);
+    assert.ok(nextSlotBox&&nextButtonBox&&ctaBox);
+    assert.ok(Math.abs(nextSlotBox.x-nextButtonBox.x)<=2&&Math.abs(nextSlotBox.y-nextButtonBox.y)<=2,"next CTA and Listen share a row");
+    assert.ok(ctaBox.x+ctaBox.width<=nextButtonBox.x&&Math.abs(ctaBox.y+ctaBox.height/2-nextButtonBox.y-nextButtonBox.height/2)<=2,"Listen is opposite Continue Reading");
     assert.equal(await page.locator('a[href="/projects/draft-project"] [data-featured-listen-slot]').count(),0);
   }
  }finally{await browser.close()}
