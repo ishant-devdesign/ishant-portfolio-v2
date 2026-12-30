@@ -17,7 +17,6 @@ type CustomVideoPlayerProps = {
   src: string;
   className?: string;
   autoPlay?: boolean;
-  onEnded?: () => void;
   controls?: boolean;
 };
 
@@ -86,14 +85,13 @@ export function CustomVideoPlayer({
   src,
   className,
   autoPlay = false,
-  onEnded,
   controls = true,
 }: CustomVideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const [isPlaying, setIsPlaying] = useState(autoPlay);
+  const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [showControls, setShowControls] = useState(true);
@@ -180,8 +178,14 @@ export function CustomVideoPlayer({
     const video = videoRef.current;
     if (!video) return;
 
-    if (video.paused) {
-      void video.play();
+    if (video.paused || video.ended) {
+      // Native playback normally restarts an ended video; make that explicit
+      // so the ordinary Play control reliably replays the current card.
+      if (video.ended) {
+        video.currentTime = 0;
+        setCurrentTime(0);
+      }
+      void video.play().catch(() => setIsPlaying(false));
     } else {
       video.pause();
     }
@@ -266,7 +270,13 @@ export function CustomVideoPlayer({
           "block h-auto min-h-[12rem] w-full object-cover sm:min-h-[16rem]",
           isFullscreen && "h-full min-h-0 max-h-screen w-full object-contain",
         )}
-        onEnded={onEnded}
+        onEnded={() => {
+          // Preserve the final frame and progress; end is not navigation.
+          const video = videoRef.current;
+          if (video) setCurrentTime(video.currentTime);
+          setIsPlaying(false);
+          setShowControls(true);
+        }}
         onClick={togglePlay}
       />
 
