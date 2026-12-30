@@ -19,10 +19,11 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
         import React from "react";
         import { createRoot } from "react-dom/client";
         import { PortfolioAnalytics } from "@/components/analytics/portfolio-analytics";
+        import {CookieSettingsTrigger} from "@/components/analytics/cookie-settings-trigger";
         window.__role = "anonymous";
         window.navigate = (path) => { history.pushState({}, "", path); window.dispatchEvent(new Event("test:route")); };
         window.setRole = (role) => { window.__role = role; window.dispatchEvent(new Event("test:role")); };
-        createRoot(document.getElementById("root")).render(<PortfolioAnalytics />);
+        createRoot(document.getElementById("root")).render(<><div style={{minHeight:"1100px"}}>Page content</div><footer><CookieSettingsTrigger/></footer><PortfolioAnalytics/></>);
       `,
       resolveDir: process.cwd(),
       loader: "tsx",
@@ -161,6 +162,8 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
     await panel.getByRole("button",{name:"Reject optional"}).click();
     const settings=page.getByRole("button",{name:"Cookie settings"});
     await settings.waitFor();
+    assert.equal(await settings.locator("xpath=ancestor::footer").count(),1,"cookie settings are in footer");
+    assert.equal(await settings.evaluate(el=>getComputedStyle(el).position),"static");
     assert.equal(requests.length, 0);
     assert.equal(await page.evaluate(() => localStorage.getItem("portfolio.analytics-consent.v1")), "denied");
 
@@ -170,6 +173,7 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
     assert.equal(await page.evaluate(()=>localStorage.getItem("portfolio.analytics-consent.v1")),"denied");
     await panel.getByRole("button",{name:"Save preferences"}).click();
     await viewCount(1);
+    assert.equal(await settings.evaluate(el=>document.activeElement===el),true,"focus returns to footer trigger");
     assert.equal(requests.length, 1);
     assert.equal((await views())[0][2].page_location, origin + "/");
     await page.evaluate(() => window.navigate("/blogs?email=person%40example.test"));
