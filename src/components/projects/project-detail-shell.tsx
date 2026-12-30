@@ -152,7 +152,7 @@ export function ProjectDetailShell({
 
   return (
     <>
-      <SideNavRail sections={sections} />
+      <SideNavRail sections={sections} detailLandingHref={!isEditing&&!isNew? `/projects/${project.slug}`:undefined} />
       <main
         ref={articleRef}
         data-detail-layout
@@ -258,15 +258,25 @@ export function ProjectDetailShell({
               ) : (
                 <>
                   <DetailIntroCopy kind="project" title={project.title} summary={project.summary} date={project.yearLabel} />
-                  {!isEditing ? (
-                    <div className="mt-6">
-                      <ArticleReader containerRef={articleRef} />
-                    </div>
-                  ) : null}
                 </>
               )}
             </RevealInView>
 
+          </div>
+        </section>
+
+        <section id="media" data-detail-cover className="scroll-mt-28 py-12 sm:py-16">
+          <RevealInView instantOnDetailLanding={!isEditing&&!isNew? `/projects/${project.slug}`:undefined}>
+            <HeroMediaPreview
+              image={project.heroImage}
+              title={project.title}
+              subtitle={project.sector}
+            />
+          </RevealInView>
+        </section>
+
+        <section className="space-y-8 pb-12 sm:pb-16">
+          {!isEditing ? <ArticleReader containerRef={articleRef} /> : null}
             <RevealInView delay={0.08} instantOnDetailLanding={!isEditing&&!isNew? `/projects/${project.slug}`:undefined}>
               <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
                 <div className="flex items-center gap-2.5">
@@ -399,17 +409,6 @@ export function ProjectDetailShell({
                 ) : null}
               </div>
             </RevealInView>
-          </div>
-        </section>
-
-        <section id="media" data-detail-cover className="scroll-mt-28 py-12 sm:py-16">
-          <RevealInView instantOnDetailLanding={!isEditing&&!isNew? `/projects/${project.slug}`:undefined}>
-            <HeroMediaPreview
-              image={project.heroImage}
-              title={project.title}
-              subtitle={project.sector}
-            />
-          </RevealInView>
         </section>
 
         <section className="border-t border-white/8 py-12 sm:py-16">

@@ -18,7 +18,7 @@ test("inert published detail previews keep viewport ratio and zoom only matching
       import {DetailIntroCopy} from "@/components/content/detail-intro-copy";
       import {usePathname} from "next/navigation";
       const entries=[
-        {href:"/blogs/a",title:"React data tables",summary:"Practical sorting and pagination patterns for complex browser interfaces.",kind:"blog",date:"30 Dec 2026",tags:["React","TypeScript"],published:true},
+        {href:"/blogs/a",title:"React data tables",summary:"Practical sorting and pagination patterns for complex browser interfaces.",kind:"blog",image:"data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27800%27%20height=%27450%27/%3E",date:"30 Dec 2026",tags:["React","TypeScript"],published:true},
         {href:"/projects/b",title:"CtrlSec",summary:"A clear, accessible interface for a cybersecurity platform.",kind:"project",date:"2026",tags:["UI","React"],published:true},
         {href:"/blogs/draft",title:"Private draft",summary:"Never render private editorial previews.",kind:"blog",published:false}
       ];
@@ -27,7 +27,7 @@ test("inert published detail previews keep viewport ratio and zoom only matching
       function App(){
         const route=usePathname();
         const detail=entries.find(entry=>entry.href===route);
-        return <><DetailHoverPreview/><RouteTransition/>{detail?<main data-detail-ready={detail.href} tabIndex={-1} className="mx-auto min-h-[2200px] max-w-[1100px] px-8 pt-20"><DetailIntroCopy kind={detail.kind} title={detail.title} summary={detail.summary} date={detail.date}/></main>:<div className="mx-auto flex min-h-[1900px] max-w-3xl flex-wrap content-start gap-6 px-12 pt-[750px]">{entries.map(entry=><a key={entry.href} href={entry.href} data-cursor-preview={entry.kind} data-cursor-title={entry.title} data-cursor-summary={entry.summary} data-cursor-date={entry.date} data-cursor-reading-time={entry.kind==="blog"?"5 min":undefined} data-cursor-tags={JSON.stringify(entry.tags??[])} data-cursor-preview-enabled={entry.published?"true":undefined} className="block w-48 rounded-xl border p-8">{entry.title}</a>)}</div>}</>;
+        return <><DetailHoverPreview/><RouteTransition/>{detail?<main data-detail-ready={detail.href} tabIndex={-1} className="mx-auto min-h-[2200px] max-w-[1100px] px-8 pt-20"><DetailIntroCopy kind={detail.kind} title={detail.title} summary={detail.summary} date={detail.date}/></main>:<div className="mx-auto flex min-h-[1900px] max-w-3xl flex-wrap content-start gap-6 px-12 pt-[750px]">{entries.map(entry=><a key={entry.href} href={entry.href} data-cursor-preview={entry.kind} data-cursor-title={entry.title} data-cursor-summary={entry.summary} data-cursor-date={entry.date} data-cursor-image={entry.image} data-cursor-reading-time={entry.kind==="blog"?"5 min":undefined} data-cursor-tags={JSON.stringify(entry.tags??[])} data-cursor-preview-enabled={entry.published?"true":undefined} className="block w-48 rounded-xl border p-8">{entry.title}</a>)}</div>}</>;
       }
       createRoot(document.getElementById("root")).render(<App/>)
     `,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,format:"iife",jsx:"automatic",
@@ -70,7 +70,7 @@ test("inert published detail previews keep viewport ratio and zoom only matching
       const begin=performance.now();
       function sample(){
         const frame=document.querySelector("[data-detail-hover-frame]");
-        if(frame){const css=getComputedStyle(frame);window.hoverTrace.push({active:frame.hasAttribute("data-detail-hover-preview"),opacity:Number(css.opacity),filter:css.filter})}
+        if(frame){const css=getComputedStyle(frame);window.hoverTrace.push({active:frame.hasAttribute("data-detail-hover-preview"),opacity:Number(css.opacity),filter:css.filter,origin:css.transformOrigin,height:frame.offsetHeight,scale:new DOMMatrixReadOnly(css.transform).a})}
         if(performance.now()-begin<1800)requestAnimationFrame(sample);
       }requestAnimationFrame(sample);
     });
@@ -80,6 +80,22 @@ test("inert published detail previews keep viewport ratio and zoom only matching
     const fade=await page.evaluate(()=>window.hoverTrace);
     assert.ok(fade.some(x=>x.active&&x.opacity<0.9&&x.filter!=="none"),"enter interpolates opacity and blur");
     assert.ok(fade.some(x=>!x.active&&x.opacity>0&&x.opacity<0.98&&x.filter!=="none"),"exit interpolates opacity and blur without lingering active href");
+    assert.ok(fade.some(x=>!x.active&&x.scale<0.99&&Math.abs(parseFloat(x.origin.split(" ")[1])-x.height)<1),"exit scales around the bottom anchor");
+    // A single wide card spanning the side boundary: crossing it must show
+    // intermediate horizontal positions, not teleport the preview.
+    await first.evaluate(el=>{el.style.position="fixed";el.style.top="200px";el.style.left="800px";el.style.width="600px";el.style.zIndex="1000";});
+    const boundary=await page.evaluate(()=>document.documentElement.clientWidth-Math.min(340,document.documentElement.clientWidth*220/document.documentElement.clientHeight,document.documentElement.clientWidth*0.35)-24);
+    await page.mouse.move(boundary-12,240);await hover.waitFor();
+    await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("[data-detail-hover-preview]")).opacity)>0.98);
+    const beforeFlip=await hover.boundingBox();
+    await page.mouse.move(boundary+12,240);
+    await page.waitForTimeout(70);
+    const duringFlip=await hover.boundingBox();
+    await page.waitForTimeout(500);
+    const afterFlip=await hover.boundingBox();
+    assert.ok(beforeFlip.x>duringFlip.x&&duringFlip.x>afterFlip.x&&beforeFlip.x-afterFlip.x>200,"boundary flip has intermediate positions");
+    await first.evaluate(el=>{el.removeAttribute("style");});
+    await page.mouse.move(400,200);
     for(const [width,height] of [[1440,900],[1024,768]]){
       await page.setViewportSize({width,height});await first.hover();await hover.waitFor();
       const box=await hover.boundingBox();
@@ -88,6 +104,8 @@ test("inert published detail previews keep viewport ratio and zoom only matching
       assert.ok((await hover.innerText()).includes("Practical sorting and pagination patterns"));
       assert.equal(await hover.locator("iframe,script").count(),0);
       assert.ok(await hover.locator("[inert]").count());
+      const order=await hover.evaluate(el=>Array.from(el.querySelectorAll("[data-detail-title],[data-detail-summary],[data-detail-cover],[data-detail-reader],[data-detail-meta]")).map(node=>Array.from(node.attributes).find(a=>a.name.startsWith("data-detail-"))?.name));
+      assert.deepEqual(order,["data-detail-title","data-detail-summary","data-detail-cover","data-detail-reader","data-detail-meta"],"preview follows hero-first sequence");
       assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1);
       if(process.env.DETAIL_PREVIEW_SCREENSHOTS)await page.screenshot({path:resolve(process.env.DETAIL_PREVIEW_SCREENSHOTS,`detail-preview-${width}.png`)});
       await second.hover();await page.waitForFunction(()=>document.querySelector("[data-detail-hover-preview]")?.getAttribute("data-detail-hover-preview")==="/projects/b");

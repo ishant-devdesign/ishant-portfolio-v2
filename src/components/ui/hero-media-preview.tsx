@@ -12,7 +12,7 @@ export function HeroMediaPreview({
   if (image) {
     return (
       <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-black/20">
-        <img src={image} alt={miniature?"":title} loading={miniature?"lazy":undefined} decoding={miniature?"async":undefined} className="h-full min-h-[260px] w-full object-cover" />
+        <img src={image} alt={miniature?"":title} decoding={miniature?"async":undefined} className="h-full min-h-[260px] w-full object-cover" />
       </div>
     );
   }

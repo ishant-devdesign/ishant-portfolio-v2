@@ -1,13 +1,14 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronUp, Lock, LockOpen, X } from "lucide-react";
 import type { HomeSectionItem } from "@/lib/site-config";
 import { useExperience } from "@/components/motion/experience-provider";
 
 type SideNavRailProps = {
   sections: HomeSectionItem[];
+  detailLandingHref?: string;
 };
 
 const ITEM_HEIGHT = 52;
@@ -129,7 +130,7 @@ function TruncatedSideNavLabel({
   );
 }
 
-export function SideNavRail({ sections }: SideNavRailProps) {
+export function SideNavRail({ sections, detailLandingHref }: SideNavRailProps) {
   const { introComplete, reducedMotion } = useExperience();
 
   const [activeId, setActiveId] = useState(sections[0]?.id ?? "");
@@ -151,6 +152,23 @@ export function SideNavRail({ sections }: SideNavRailProps) {
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const peeked = useRef(false);
+  // A zoomed detail already includes a collapsed railway in the miniature.
+  // Skip the automatic introductory expansion on that handoff.
+  useLayoutEffect(()=>{
+    if(detailLandingHref && document.body.dataset.detailZoomTarget===detailLandingHref){
+      peeked.current=true;
+    }
+  },[detailLandingHref]);
+  useEffect(()=>{
+    const closePeek=()=>{
+      peeked.current=true;
+      if(peekTimer.current)clearTimeout(peekTimer.current);
+      peekTimer.current=null;
+      setPeekOpen(false);
+    };
+    window.addEventListener("detail-preview:navigate",closePeek);
+    return()=>window.removeEventListener("detail-preview:navigate",closePeek);
+  },[]);
   const manualActiveIdRef = useRef<string | null>(null);
   const manualActiveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -572,7 +590,7 @@ export function SideNavRail({ sections }: SideNavRailProps) {
                 WebkitBackdropFilter: "blur(12px)",
               }}
               layout
-              initial={{ opacity: 0, scale: 0.92 }}
+              initial={detailLandingHref ? false : { opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.4, ease: EASE }}
               whileHover={{ scale: 1.04 }}
