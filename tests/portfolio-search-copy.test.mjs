@@ -19,6 +19,8 @@ test("never produces blank metadata when the local content store is unavailable"
   const result = homeSearchCopy({ siteName: "", roleLabel: "", location: "" });
   assert.equal(result.title, "Ishant Kumar — Frontend Developer and UI/UX Designer");
   assert.ok(result.description.startsWith("Ishant Kumar"));
+  assert.doesNotMatch(result.description, / in \./);
+  assert.doesNotMatch(homeSearchCopy({ siteName: "Ishant Kumar", roleLabel: "Frontend Developer", location: "Unset" }).description, /Unset/);
 });
 
 test("archives have different, specific descriptions and consistent search/social titles", () => {

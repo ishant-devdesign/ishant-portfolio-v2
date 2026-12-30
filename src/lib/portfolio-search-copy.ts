@@ -12,11 +12,12 @@ function clean(value: string): string {
 export function homeSearchCopy(settings: ProfileSettings) {
   const name = clean(settings.siteName) || "Ishant Kumar";
   const role = clean(settings.roleLabel) || "Frontend Developer and UI/UX Designer";
-  const location = clean(settings.location) || "Delhi NCR, India";
+  const location = clean(settings.location);
+  const locationPhrase = location && location.toLowerCase() !== "unset" ? ` in ${location}` : "";
 
   return {
     title: `${name} — ${role}`,
-    description: `${name} — ${role} in ${location}. React, Next.js and TypeScript portfolio with accessible UI and product case studies.`,
+    description: `${name} — ${role}${locationPhrase}. React, Next.js and TypeScript portfolio with accessible UI and product case studies.`,
   };
 }
 
