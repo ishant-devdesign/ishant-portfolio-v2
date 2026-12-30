@@ -2,6 +2,8 @@
 
 import { ChevronLeft, CalendarRange, Tags, Clock, BriefcaseBusiness, FolderKanban, AudioLines, Play, ChevronsUpDown, Sparkles, Link2, Share2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { HeroMediaPreview } from "@/components/ui/hero-media-preview";
 import { navLinks } from "@/lib/site-config";
 import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
 import { MetaTile } from "@/components/content/meta-tile";
@@ -38,7 +40,7 @@ export function readDetailPreview(anchor: HTMLAnchorElement | null): DetailPrevi
   let tags: string[] = [];
   try {
     const value: unknown = JSON.parse(anchor.dataset.cursorTags ?? "[]");
-    if (Array.isArray(value)) tags = value.filter((tag): tag is string => typeof tag === "string").slice(0, 8);
+    if (Array.isArray(value)) tags = value.filter((tag): tag is string => typeof tag === "string");
   } catch { /* malformed optional data is ignored */ }
   return {href:url.pathname, kind, title:anchor.dataset.cursorTitle, summary:anchor.dataset.cursorSummary, image:anchor.dataset.cursorImage ?? "", date:anchor.dataset.cursorDate ?? "", tags, readingTime:anchor.dataset.cursorReadingTime??"", role:anchor.dataset.cursorRole??"", sector:anchor.dataset.cursorSector??"", published:anchor.dataset.cursorPublished??"",hasContent:anchor.dataset.cursorHasContent==="true"};
 }
@@ -48,7 +50,7 @@ export function previewAllowed() {
 }
 
 export function viewportSize() {
-  return {width:window.innerWidth,height:window.innerHeight};
+  return {width:document.documentElement.clientWidth||window.innerWidth,height:document.documentElement.clientHeight||window.innerHeight};
 }
 
 export function previewSize(viewport: {width:number;height:number}) {
@@ -60,47 +62,52 @@ export function previewSize(viewport: {width:number;height:number}) {
  * This is an inert miniature, not a second application instance. */
 export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;viewport:{width:number;height:number}}) {
   const article = data.kind === "blog";
+  const reader = <div data-detail-reader className="flex max-w-3xl flex-wrap items-center gap-2">
+    <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/55 sm:h-12 sm:w-12"><Play className="size-5 fill-white text-white sm:size-[1.35rem]"/></div>
+    <div className="relative flex h-11 min-w-0 items-center rounded-full border border-white/10 bg-black/55 px-3.5 sm:h-12"><AudioLines className="size-4 shrink-0 text-white/40"/><div className="ml-2 flex min-w-0 gap-3"><span className="text-[10px] font-medium uppercase tracking-[0.14em] text-white/40">Listen</span><span className="min-w-[4.5rem] text-[10px] text-white/40 sm:text-[11px]"> </span></div></div>
+    <div className="relative flex h-11 w-44 shrink-0 items-center justify-between rounded-full border border-white/10 bg-black/55 px-3.5 sm:h-12 sm:w-56"><span className="truncate text-[11px] text-white/80 sm:text-xs">Auto — best browser voice</span><ChevronsUpDown className="size-3.5 shrink-0 text-white/40"/></div>
+  </div>;
   return (
     <div aria-hidden="true" inert className="relative overflow-hidden bg-[#050505] text-white" style={viewport}>
       <div className="relative mx-auto flex h-12 w-full max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-10">
         <span className="font-mono text-sm uppercase text-white/80">Ishant Kumar</span>
         <div className="flex items-center">{navLinks.map(link=><span key={link.href} className="rounded-full px-4 py-2 text-sm text-white">{link.label}</span>)}</div>
       </div>
-      <div className={`relative mx-auto w-full ${article ? "max-w-[1100px]" : "max-w-[1300px]"} px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40`}>
-        <div className="border-b border-white/8 pb-14 pt-14 sm:pb-18 sm:pt-20">
+      <div data-detail-layout className={`relative mx-auto w-full ${article ? "max-w-[1100px]" : "max-w-[1300px]"} px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40`}>
+        <div data-detail-intro className="scroll-mt-28 border-b border-white/8 pb-14 pt-14 sm:pb-18 sm:pt-20">
           <div className="-ml-2 mb-6 flex w-fit items-center rounded-full py-2 pl-2 pr-4 text-sm text-white"><ChevronLeft size={24} /> Back to {article ? "blogs" : "projects"}</div>
           <div className="mt-8 space-y-8">
-            <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} date={data.date} preview />
-            <div className="flex max-w-3xl flex-wrap items-center gap-2">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] sm:h-12 sm:w-12"><Play className="size-4 fill-white text-white"/></div>
-              <div className="flex h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 sm:h-12"><AudioLines className="size-4 text-white/40"/><span className="text-[10px] uppercase tracking-[0.14em] text-white/40">Listen</span></div>
-              <div className="flex h-11 items-center gap-5 rounded-full border border-white/10 px-4 sm:h-12"><span className="text-xs text-white/75">Auto — best browser voice</span><ChevronsUpDown className="size-3.5 text-white/40"/></div>
-            </div>
-            <div className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
+            {article ? <>
+              <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} preview />
+              {reader}
+            </> : <div>
+              <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} date={data.date} preview />
+              <div className="mt-6">{reader}</div>
+            </div>}
+            <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5"><span className="size-1.5 rounded-full bg-amber-200/70" /><span className="text-[0.65rem] uppercase tracking-[0.32em] text-white/40">{article ? "Post metadata" : "Project metadata"}</span></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {article ? <>
                   <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.published||data.date||"—"}</p></MetaTile>
-                  {data.readingTime && <MetaTile icon={Clock} label="Reading time"><p className="text-sm leading-6 text-white/80">{data.readingTime}</p></MetaTile>}
+                  <MetaTile icon={Clock} label="Reading time"><p className="text-sm leading-6 text-white/80">{data.readingTime||"—"}</p></MetaTile>
                 </> : <>
-                  {data.role && <MetaTile icon={BriefcaseBusiness} label="Role"><p className="text-sm leading-6 text-white/80">{data.role}</p></MetaTile>}
-                  {data.sector && <MetaTile icon={FolderKanban} label="Sector"><p className="text-sm leading-6 text-white/80">{data.sector}</p></MetaTile>}
-                  {data.published && <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.published}</p></MetaTile>}
+                  <MetaTile icon={BriefcaseBusiness} label="Role"><p className="text-sm leading-6 text-white/80">{data.role||"—"}</p></MetaTile>
+                  <MetaTile icon={FolderKanban} label="Sector"><p className="text-sm leading-6 text-white/80">{data.sector||"—"}</p></MetaTile>
+                  <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.published||"—"}</p></MetaTile>
                 </>}
-                {!!data.tags.length && <MetaTile icon={Tags} label="Tags" className="sm:col-span-2"><div className="flex flex-wrap gap-1.5">{data.tags.map((tag,index)=><span key={index} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs leading-none text-white/58">{tag}</span>)}</div></MetaTile>}
+                <MetaTile icon={Tags} label="Tags" className="sm:col-span-2"><div className="flex flex-wrap gap-1.5">{data.tags.map((tag,index)=><span key={index} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs leading-none text-white/58">{tag}</span>)}</div></MetaTile>
                 {data.hasContent && <MetaTile icon={Sparkles} label="Ask AI" className="sm:col-span-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-white/70"><Link2 className="size-3.5"/>Copy link</span>
-                    <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-white/70"><Share2 className="size-3.5"/>Share</span>
-                    <span className="text-[11px] text-white/35">link only</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[11px] font-medium text-white/70"><Link2 className="size-3.5"/>Copy link</span>
+                    <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[11px] font-medium text-white/70"><Share2 className="size-3.5"/>Share</span>
+                    <span className="mx-1 h-4 w-px bg-white/10"/>{[0,1,2].map(i=><span key={i} className="inline-flex size-8 items-center justify-center rounded-full border border-white/10 bg-[#1e1e1e]"><span className="size-3.5 rounded-full border border-white/30"/></span>)}<span className="ml-1.5 text-[11px] text-white/25">link only</span>
                   </div>
                 </MetaTile>}
               </div>
             </div>
           </div>
         </div>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {data.image && <div className="py-12 sm:py-16"><img src={data.image} alt="" loading="lazy" decoding="async" className="w-full rounded-2xl border border-white/10 object-contain" /></div>}
+        {(!article || data.image) && <div data-detail-cover className="scroll-mt-28 py-12 sm:py-16"><HeroMediaPreview image={data.image} title={data.title} subtitle={article?"Cover image":data.sector} miniature /></div>}
       </div>
       <div className="absolute right-7 top-1/2 flex -translate-y-1/2 flex-col items-center gap-3 rounded-full bg-white/[0.055] px-4 py-5">
         <span className="text-[10px] uppercase tracking-[0.22em] text-white/70 [writing-mode:vertical-rl] rotate-180">{article?"Blog":"Project"}</span><ChevronLeft className="size-4 text-white/65"/>
@@ -109,23 +116,42 @@ export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;view
   );
 }
 
+function HoverPreviewFrame({data,viewport,hostRef,position}:{data:DetailPreviewData;viewport:{width:number;height:number};hostRef:React.RefObject<HTMLDivElement|null>;position:(el:HTMLDivElement|null)=>void}) {
+  const ref=useRef<HTMLDivElement>(null);
+  const present=useIsPresent();
+  const size=previewSize(viewport);
+  useLayoutEffect(()=>{
+    const node=ref.current;
+    if(present && node){hostRef.current=node;position(node);}
+    return ()=>{if(hostRef.current===node)hostRef.current=null;};
+  },[present,viewport,hostRef,position]);
+  return <motion.div ref={ref} data-detail-hover-preview={present?data.href:undefined} data-detail-hover-frame aria-hidden="true"
+    className="pointer-events-none fixed left-0 top-0 z-[9998] overflow-hidden rounded-xl outline outline-1 outline-white/20 bg-[#050505] shadow-[0_20px_55px_rgba(0,0,0,0.55)]"
+    style={{width:size.width,height:size.height,transform:"translate3d(-9999px,0,0)"}}
+    initial={{opacity:0,filter:"blur(12px)"}}
+    animate={{opacity:1,filter:"blur(0px)"}}
+    exit={{opacity:0,filter:"blur(10px)",transition:{duration:0.2,ease:[0.33,1,0.68,1]}}}
+    transition={{duration:0.25,ease:[0.16,1,0.3,1]}}>
+      <div style={{width:viewport.width,height:viewport.height,transform:`scale(${size.scale})`,transformOrigin:"top left"}}><DetailPagePreview data={data} viewport={viewport}/></div>
+    </motion.div>;
+}
+
 export function DetailHoverPreview() {
   const [data,setData] = useState<DetailPreviewData | null>(null);
   const [viewport,setViewport] = useState({width:0,height:0});
-  const host = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const target = useRef<HTMLAnchorElement | null>(null);
   const point = useRef({x:0,y:0});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function position() {
-    const el=host.current;
+  function position(el=hostRef.current) {
     if (!el) return;
-    const {width,height}=previewSize(viewportSize());
+    const viewport=viewportSize();
+    const {width,height}=previewSize(viewport);
     const {x,y}=point.current;
-    const left=Math.max(8,Math.min(window.innerWidth-width-8,x+width+24<=window.innerWidth?x+20:x-width-20));
-    const top=Math.max(8,Math.min(window.innerHeight-height-8,y-height*0.5));
+    const left=Math.max(8,Math.min(viewport.width-width-8,x+width+24<=viewport.width?x+20:x-width-20));
+    const top=Math.max(8,Math.min(viewport.height-height-8,y-height*0.5));
     el.style.transform=`translate3d(${left}px,${top}px,0)`;
   }
-  useLayoutEffect(() => { position(); }, [data,viewport]);
   useEffect(() => {
     function clear() {
       if(timer.current) clearTimeout(timer.current);
@@ -163,9 +189,7 @@ export function DetailHoverPreview() {
     reduced.addEventListener("change",clear);fine.addEventListener("change",clear);
     return()=>{if(timer.current)clearTimeout(timer.current);window.removeEventListener("pointermove",move);window.removeEventListener("blur",clear);window.removeEventListener("mouseleave",clear);window.removeEventListener("scroll",sync,true);window.removeEventListener("resize",resize);window.removeEventListener("popstate",clear);window.removeEventListener("detail-preview:navigate",clear);reduced.removeEventListener("change",clear);fine.removeEventListener("change",clear);};
   },[]);
-  if(!data || !viewport.width)return null;
-  const size=previewSize(viewport);
-  return <div ref={host} data-detail-hover-preview={data.href} aria-hidden="true" className="pointer-events-none fixed left-0 top-0 z-[9998] overflow-hidden rounded-xl outline outline-1 outline-white/20 bg-[#050505] shadow-[0_20px_55px_rgba(0,0,0,0.55)]" style={{width:size.width,height:size.height,transform:`translate3d(-9999px,0,0)`}}>
-    <div style={{width:viewport.width,height:viewport.height,transform:`scale(${size.scale})`,transformOrigin:"top left"}}><DetailPagePreview data={data} viewport={viewport}/></div>
-  </div>;
+  return <AnimatePresence>
+    {data && viewport.width>0 && <HoverPreviewFrame key={data.href} data={data} viewport={viewport} hostRef={hostRef} position={position}/>}
+  </AnimatePresence>;
 }
