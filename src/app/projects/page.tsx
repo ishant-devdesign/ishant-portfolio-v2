@@ -4,15 +4,14 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { StructuredData } from "@/components/seo/structured-data";
 import { getLiveProjects } from "@/lib/content";
 import type { Metadata } from "next";
+import { PROJECT_SEARCH_COPY } from "@/lib/portfolio-search-copy";
 
 export const metadata: Metadata = {
-  title: "Projects",
-  description:
-    "Selected frontend projects showcasing React, Next.js, and UI/UX design work.",
+  title: PROJECT_SEARCH_COPY.title,
+  description: PROJECT_SEARCH_COPY.description,
   openGraph: {
-    title: "Projects — Ishant Kumar",
-    description:
-      "Selected frontend projects showcasing React, Next.js, and UI/UX design work.",
+    title: PROJECT_SEARCH_COPY.socialTitle,
+    description: PROJECT_SEARCH_COPY.description,
     type: "website",
     url: "/projects",
     siteName: "Ishant Kumar",
@@ -27,9 +26,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Projects — Ishant Kumar",
-    description:
-      "Selected frontend projects showcasing React, Next.js, and UI/UX design work.",
+    title: PROJECT_SEARCH_COPY.socialTitle,
+    description: PROJECT_SEARCH_COPY.description,
     images: ["/og-image.png"],
   },
   alternates: {
@@ -50,8 +48,8 @@ export default async function ProjectsPage() {
     <SiteShell>
       <StructuredData
         type="collectionPage"
-        title="Projects — Ishant Kumar"
-        description="Selected frontend projects showcasing React, Next.js, and UI/UX design work."
+        title={PROJECT_SEARCH_COPY.socialTitle}
+        description={PROJECT_SEARCH_COPY.description}
         url="/projects"
         items={published.map((project) => ({
           name: project.title,
