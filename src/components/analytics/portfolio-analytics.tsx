@@ -54,7 +54,9 @@ export function PortfolioAnalytics() {
   const admin = useAdminSession();
   const preference = useSyncExternalStore(subscribe, readPreference, serverPreference);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [draftAnalytics, setDraftAnalytics] = useState(false);
   const settingsButton = useRef<HTMLButtonElement>(null);
+  const manageButton = useRef<HTMLButtonElement>(null);
   const panelHeading = useRef<HTMLHeadingElement>(null);
   const returnFocus = useRef(false);
   const safePath = analyticsLocation("https://portfolio.invalid", pathname, search);
@@ -94,9 +96,9 @@ export function PortfolioAnalytics() {
   const showBanner = preference === "unset" || settingsOpen;
   useLayoutEffect(() => {
     if (settingsOpen) panelHeading.current?.focus();
-    else if (!showBanner && returnFocus.current) {
+    else if (returnFocus.current) {
       returnFocus.current = false;
-      settingsButton.current?.focus();
+      (showBanner ? manageButton : settingsButton).current?.focus();
     }
   }, [settingsOpen, showBanner]);
 
@@ -106,7 +108,21 @@ export function PortfolioAnalytics() {
     setSettingsOpen(false);
   };
 
+  const manage = () => {
+    setDraftAnalytics(preference === "granted");
+    setSettingsOpen(true);
+  };
+  const closePreferences = () => {
+    returnFocus.current = true;
+    setSettingsOpen(false);
+  };
+
   if (!eligible || preference === "loading") return null;
+
+  const choiceClass = buttonClasses({
+    tone: "secondary",
+    className: "min-h-11 w-full px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+  });
 
   return (
     <>
@@ -114,30 +130,104 @@ export function PortfolioAnalytics() {
       <div className="fixed bottom-4 left-4 z-[85] max-w-[calc(100vw-2rem)] sm:bottom-6 sm:left-6">
         {showBanner ? (
           <section
-            id="analytics-privacy-settings" aria-label="Analytics privacy settings"
-            className="w-[22rem] max-w-full rounded-[1.5rem] border border-white/15 bg-[#111111] p-5 text-white shadow-2xl shadow-black/40"
+            id="analytics-privacy-settings"
+            aria-labelledby="cookie-preferences-heading"
+            className="max-h-[calc(100dvh-2rem)] w-[24rem] max-w-full overflow-y-auto rounded-[1.5rem] border border-white/15 bg-[#111111] p-5 text-white shadow-2xl shadow-black/40"
           >
-            <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-white/66">Privacy settings</p>
-            <h2 ref={panelHeading} tabIndex={-1} className="font-heading text-lg font-semibold tracking-tight">Make analytics your choice.</h2>
+            <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.18em] text-white/66">Your privacy</p>
+            <h2 id="cookie-preferences-heading" ref={panelHeading} tabIndex={-1} className="font-heading text-lg font-semibold tracking-tight">
+              Cookie preferences
+            </h2>
             <p className="mt-2 text-sm leading-relaxed text-white/75">
-              Optional Google Analytics and performance measurement help me understand how the portfolio is used.
-              No advertising tracking. The site works without them.
+              Necessary technologies keep the site working. Optional analytics helps me understand how the portfolio is used.
+              The site works the same if you decline.
             </p>
-            <div className="mt-4 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
-              <button type="button" className={buttonClasses({tone:"secondary",className:"min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"})} onClick={() => choose("denied")}>
-                Decline analytics
-              </button>
-              <button type="button" className={buttonClasses({tone:"secondary",className:"min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"})} onClick={() => choose("granted")}>
-                Allow analytics
-              </button>
+
+            <div className="mt-4 space-y-2">
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <p id="necessary-label" className="text-sm font-medium">Necessary</p>
+                  {settingsOpen ? (
+                    <label className="flex shrink-0 flex-col items-center gap-1">
+                      <input type="checkbox" role="switch" className="sr-only" checked disabled aria-labelledby="necessary-label" aria-describedby="necessary-description" />
+                      <span aria-hidden="true" className="relative block h-6 w-11 rounded-full border border-white/20 bg-white/20">
+                        <span className="absolute top-0.5 size-[1.05rem] translate-x-[1.48rem] rounded-full bg-white/50" />
+                      </span>
+                      <span className="text-[11px] text-white/75">Always active</span>
+                    </label>
+                  ) : (
+                    <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-white/75">Always active</span>
+                  )}
+                </div>
+                <p id="necessary-description" className="mt-1 text-xs leading-relaxed text-white/66">
+                  Core functionality, security and saving your privacy choice. These cannot be turned off here.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p id="optional-label" className="text-sm font-medium">Optional analytics</p>
+                    <p id="optional-description" className="mt-1 text-xs leading-relaxed text-white/66">
+                      Google Analytics and performance measurement. No advertising tracking.
+                    </p>
+                  </div>
+                  {settingsOpen ? (
+                    <label className="flex shrink-0 cursor-pointer flex-col items-center gap-1">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        className="peer sr-only"
+                        aria-labelledby="optional-label"
+                        aria-describedby="optional-description"
+                        checked={draftAnalytics}
+                        onChange={(event) => setDraftAnalytics(event.target.checked)}
+                      />
+                      <span aria-hidden="true" className={`relative block h-6 w-11 rounded-full border transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-white ${draftAnalytics ? "border-white/65 bg-white/90" : "border-white/25 bg-white/12"}`}>
+                        <span className={`absolute top-0.5 size-[1.05rem] rounded-full transition-transform motion-reduce:transition-none ${draftAnalytics ? "translate-x-[1.48rem] bg-black" : "translate-x-0.5 bg-white/70"}`} />
+                      </span>
+                      <span aria-hidden="true" className="text-[11px] text-white/70">{draftAnalytics ? "On" : "Off"}</span>
+                    </label>
+                  ) : (
+                    <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-white/75">Off by default</span>
+                  )}
+                </div>
+                {settingsOpen && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-white/65">
+                    Changes take effect only after you save your preferences.
+                  </p>
+                )}
+              </div>
             </div>
-            {preference !== "unset" && (
-              <button type="button" className="mt-3 rounded p-1 text-xs text-white/70 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white" onClick={() => { returnFocus.current = true; setSettingsOpen(false); }}>Keep current choice</button>
+
+            {settingsOpen ? (
+              <>
+                <button type="button" className={`${choiceClass} mt-4`} onClick={() => choose(draftAnalytics ? "granted" : "denied")}>
+                  Save preferences
+                </button>
+                <button type="button" className="mt-2 min-h-11 w-full rounded-full border border-transparent px-3 text-xs text-white/75 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white" onClick={closePreferences}>
+                  {preference === "unset" ? "Back to choices" : "Close without changes"}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                  <button type="button" className={choiceClass} onClick={() => choose("denied")}>
+                    Reject optional
+                  </button>
+                  <button type="button" className={choiceClass} onClick={() => choose("granted")}>
+                    Accept all
+                  </button>
+                </div>
+                <button type="button" ref={manageButton} aria-expanded={false} aria-controls="analytics-privacy-settings" className="mt-2 min-h-11 w-full rounded-full border border-transparent px-3 text-xs text-white/75 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-white" onClick={manage}>
+                  Manage preferences
+                </button>
+              </>
             )}
           </section>
         ) : (
-          <button type="button" ref={settingsButton} aria-expanded={false} aria-controls="analytics-privacy-settings" onClick={() => setSettingsOpen(true)} className="rounded-full border border-white/15 bg-[#111111] px-3 py-2 text-xs text-white/78 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-            Privacy settings
+          <button type="button" ref={settingsButton} aria-expanded={false} aria-controls="analytics-privacy-settings" onClick={manage} className="rounded-full border border-white/15 bg-[#111111] px-3 py-2 text-xs text-white/78 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+            Cookie settings
           </button>
         )}
       </div>

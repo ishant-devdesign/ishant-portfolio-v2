@@ -2,6 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { chromium } from "playwright-core";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import postcss from "postcss";
+import tailwindcss from "@tailwindcss/postcss";
 
 const origin = "https://portfolio.test";
 const tagHost = "https://www.googletagmanager.com/";
@@ -65,6 +69,11 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
       },
     }],
   });
+  // Render the actual Tailwind classes, not an unstyled DOM fixture, when
+  // measuring the consent panel at mobile and desktop viewport widths.
+  const source = resolve("src/app/globals.css");
+  const css = (await postcss([tailwindcss({ base: process.cwd() })])
+    .process(await readFile(source, "utf8"), { from: source })).css;
   const browser = await chromium.launch({
     executablePath: process.env.CODE_LAB_CHROMIUM || undefined,
     headless: true,
@@ -80,24 +89,64 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
         await route.fulfill({ status: 200, contentType: "application/javascript", body: "window.tagLoaded = true;" });
       } else if (url === origin + "/fixture.js") {
         await route.fulfill({ status: 200, contentType: "application/javascript", body: bundle.outputFiles[0].text });
+      } else if (url === origin + "/fixture.css") {
+        await route.fulfill({ status: 200, contentType: "text/css", body: css });
       } else if (url.startsWith(origin + "/")) {
-        await route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><head></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' });
+        await route.fulfill({ status: 200, contentType: "text/html", body: '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>' });
       } else await route.abort();
     });
     const views = () => page.evaluate(() => (window.dataLayer || []).map(x => Array.from(x)).filter(x => x[0] === "event" && x[1] === "page_view"));
     const viewCount = n => page.waitForFunction(n => (window.dataLayer || []).map(x => Array.from(x)).filter(x => x[0] === "event" && x[1] === "page_view").length === n, n);
 
     await page.goto(origin + "/");
-    await page.getByRole("button", { name: "Decline analytics" }).waitFor();
+    const panel = page.getByRole("region", { name: "Cookie preferences" });
+    await panel.waitFor();
+    const checkPanelLayout = async () => {
+      const vw = page.viewportSize().width, vh = page.viewportSize().height;
+      const box = await panel.boundingBox();
+      assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= vw + 1 && box.y + box.height <= vh + 1, JSON.stringify({ vw, vh, box }));
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "No horizontal clipping");
+      assert.equal(await panel.evaluate(el => getComputedStyle(el.parentElement).position), "fixed");
+    };
+    for (const [width, height] of [[360,800],[390,844],[1440,900]]) {
+      await page.setViewportSize({width,height});
+      await checkPanelLayout();
+      assert.ok(await panel.getByText("Necessary", { exact: true }).isVisible());
+      assert.ok(await panel.getByText("Always active", { exact: true }).isVisible());
+      assert.ok(await panel.getByText("Optional analytics", { exact: true }).isVisible());
+      const accept = panel.getByRole("button", { name: "Accept all" });
+      const reject = panel.getByRole("button", { name: "Reject optional" });
+      const a = await accept.boundingBox(), r = await reject.boundingBox();
+      assert.ok(a && r && a.height >= 44 && r.height >= 44, "Both choices have touch-sized targets");
+      assert.equal(await accept.getAttribute("class"), await reject.getAttribute("class"), "No unequal consent choice emphasis");
+      await panel.getByRole("button",{name:"Manage preferences"}).click();
+      await panel.getByRole("switch",{name:"Optional analytics"}).waitFor();
+      await checkPanelLayout();
+      const essential = panel.getByRole("switch",{name:"Necessary",exact:true});
+      assert.equal(await essential.isChecked(),true);
+      assert.equal(await essential.isDisabled(),true);
+      assert.equal(await panel.getByRole("switch",{name:"Optional analytics"}).isChecked(),false);
+      await panel.getByRole("button",{name:"Back to choices"}).click();
+    }
     assert.equal(requests.length, 0);
     assert.equal(await page.locator("script[data-portfolio-analytics]").count(), 0);
-    await page.getByRole("button", { name: "Decline analytics" }).click();
-    await page.getByRole("button", { name: "Privacy settings" }).waitFor();
+    await panel.getByRole("button",{name:"Manage preferences"}).click();
+    await panel.getByRole("switch",{name:"Optional analytics"}).press("Space");
+    assert.equal(await panel.getByRole("switch",{name:"Optional analytics"}).isChecked(),true);
+    assert.equal(requests.length,0,"Editing a draft choice must not load analytics");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("portfolio.analytics-consent.v1")),null);
+    await panel.getByRole("button",{name:"Back to choices"}).click();
+    await panel.getByRole("button",{name:"Reject optional"}).click();
+    const settings=page.getByRole("button",{name:"Cookie settings"});
+    await settings.waitFor();
     assert.equal(requests.length, 0);
     assert.equal(await page.evaluate(() => localStorage.getItem("portfolio.analytics-consent.v1")), "denied");
 
-    await page.getByRole("button", { name: "Privacy settings" }).click();
-    await page.getByRole("button", { name: "Allow analytics" }).click();
+    await settings.click();
+    await panel.getByRole("switch",{name:"Optional analytics"}).press("Space");
+    assert.equal(requests.length,0);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("portfolio.analytics-consent.v1")),"denied");
+    await panel.getByRole("button",{name:"Save preferences"}).click();
     await viewCount(1);
     assert.equal(requests.length, 1);
     assert.equal((await views())[0][2].page_location, origin + "/");
@@ -105,30 +154,41 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
     await viewCount(2);
     assert.equal((await views())[1][2].page_location, origin + "/blogs");
     await page.evaluate(() => window.navigate("/blogs?filter=another#private"));
-    // Wait for the router's observable pathname/search state to settle.
-    await page.getByRole("button", { name: "Privacy settings" }).waitFor();
+    await settings.waitFor();
     assert.equal((await views()).length, 2);
     const vital = await page.evaluate(() => window.beforeSpeedSend({type:"vital",url:location.href}));
     assert.deepEqual(vital, {type:"vital",url:origin+"/blogs",route:"/blogs"});
 
-    await page.getByRole("button", { name: "Privacy settings" }).click();
-    await page.getByRole("button", { name: "Decline analytics" }).click();
+    await settings.click();
+    assert.equal(await panel.getByRole("switch",{name:"Optional analytics"}).isChecked(),true);
+    await panel.getByRole("switch",{name:"Optional analytics"}).press("Space");
+    await panel.getByRole("button",{name:"Save preferences"}).click();
     await page.waitForFunction(() => window["ga-disable-G-3M3JTMZS15"] === true);
     assert.equal(await page.locator("script[data-portfolio-analytics]").count(), 0);
     assert.equal(await page.evaluate(() => window.beforeSpeedSend({type:"vital",url:location.href})), null);
     await page.evaluate(() => window.navigate("/projects"));
     assert.equal((await views()).length, 2);
-    await page.getByRole("button", { name: "Privacy settings" }).click();
-    await page.getByRole("button", { name: "Allow analytics" }).click();
+    await settings.click();
+    await panel.getByRole("switch",{name:"Optional analytics"}).press("Space");
+    await panel.getByRole("button",{name:"Save preferences"}).click();
     await viewCount(3);
     await page.evaluate(() => window.navigate("/auth?code=private"));
     await page.waitForFunction(() => window["ga-disable-G-3M3JTMZS15"] === true);
-    assert.equal(await page.getByRole("button", { name: "Privacy settings" }).count(), 0);
+    assert.equal(await settings.count(), 0);
     await page.evaluate(() => { window.setRole("admin"); window.navigate("/"); });
     await page.waitForFunction(() => window["ga-disable-G-3M3JTMZS15"] === true);
     assert.equal((await views()).length, 3);
     assert.equal(requests.length, 1);
     assert.ok(!JSON.stringify(await views()).includes("private"));
     assert.ok(!JSON.stringify(await views()).includes("example.test"));
+    assert.equal(await panel.count(),0);
+    // A fresh, unconfigured preference is also handled by the explicit
+    // Accept all action. This is a mocked transport, not live telemetry.
+    await page.evaluate(()=>localStorage.clear());
+    await page.reload();
+    await panel.getByRole("button",{name:"Accept all"}).click();
+    await viewCount(1);
+    assert.equal(requests.length,2);
+    assert.equal(await page.evaluate(()=>localStorage.getItem("portfolio.analytics-consent.v1")),"granted");
   } finally { await browser.close(); }
 });
