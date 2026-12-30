@@ -116,13 +116,9 @@ export function MediaLightbox({
         {isVideo ? (
           <div className="flex h-full w-full items-center justify-center px-4 py-4 sm:px-6 sm:py-6">
             <CustomVideoPlayer
+              key={item.id + ":" + item.url}
               src={item.url}
               autoPlay
-              onEnded={() => {
-                if (canNavigate) {
-                  onChangeIndex((activeIndex + 1) % items.length);
-                }
-              }}
               className="max-h-full w-auto max-w-full object-contain"
             />
           </div>
