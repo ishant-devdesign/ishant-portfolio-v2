@@ -9,6 +9,7 @@ import {
   getLiveTagSuggestions,
 } from "@/lib/content";
 import type { Metadata } from "next";
+import { selectRelatedBlogs } from "@/lib/blog-related-reading";
 
 export const dynamic = "force-dynamic";
 
@@ -125,6 +126,7 @@ export default async function BlogDetailPage({
       <BlogDetailShell
         blog={blog}
         nextBlog={nextBlog}
+        relatedBlogs={selectRelatedBlogs(blog, publishedBlogs, nextBlog?.slug)}
         tagSuggestions={tagSuggestions}
       />
       <SiteFooter />
