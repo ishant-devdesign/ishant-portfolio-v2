@@ -30,7 +30,7 @@ import { useAdminSession } from "@/components/admin/admin-session-provider";
 import { buttonClasses } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { BLOG_BLOCK_TYPES } from "@/lib/editor";
-import { readingTimeLabel } from "@/lib/reading-time";
+import { countWordsInBlocks, readingTimeLabel } from "@/lib/reading-time";
 import type { Blog, HomeSectionItem } from "@/lib/site-config";
 import { blogRevision } from "@/lib/blog-session-draft";
 import { useBlogSessionDraft } from "./use-blog-session-draft";
@@ -297,7 +297,7 @@ function BlogDetailEditor({
         </section> : null}
 
         <section className={`space-y-8 pb-12 sm:pb-16 ${!hasCover ? "pt-12 sm:pt-16" : ""}`}>
-          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/blogs/${blog.slug}`} title={blog.title} /> : null}
+          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/blogs/${blog.slug}`} title={blog.title} estimatedMinutes={Math.max(1,Math.round(countWordsInBlocks(blog.contentBlocks)/165))} /> : null}
             <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5">
                 <span className="inline-block size-1.5 rounded-full bg-amber-200/70" />
