@@ -166,7 +166,7 @@ export function DetailHoverPreview() {
       timer.current=null; target.current=null; setData(current=>current===null?current:null);
     }
     function sync() {
-      if(!previewAllowed() || document.querySelector("[data-detail-zoom-overlay]")) {clear();return;}
+      if(!previewAllowed() || document.querySelector("[data-route-transition]")) {clear();return;}
       const el=document.elementFromPoint(point.current.x,point.current.y);
       const anchor=el?.closest<HTMLAnchorElement>("a[data-cursor-preview-enabled]")??null;
       if(anchor!==target.current) {

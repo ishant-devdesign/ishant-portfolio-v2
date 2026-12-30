@@ -8,7 +8,7 @@ import postcss from "postcss";
 import tailwindcss from "@tailwindcss/postcss";
 
 const origin="https://portfolio-preview.test";
-test("inert published detail previews keep viewport ratio and zoom only matching routes",async()=>{
+test("inert detail previews and restored logo loader work independently",async()=>{
   const bundle=await build({
     stdin:{contents:`
       import React,{useSyncExternalStore} from "react";
@@ -38,7 +38,7 @@ test("inert published detail previews keep viewport ratio and zoom only matching
         const subscribe=cb=>{addEventListener("route",cb);addEventListener("popstate",cb);return()=>{removeEventListener("route",cb);removeEventListener("popstate",cb)}};
         export function usePathname(){return useSyncExternalStore(subscribe,()=>location.pathname)}
         export function useSearchParams(){return new URLSearchParams("")}
-        const router={push(href,opts){window.pushes++;window.sourceScrollY=scrollY;window.pushScrollOption=opts?.scroll;window.completeRoute=()=>{history.pushState({},"",href);dispatchEvent(new Event("route"))}}};
+        const router={push(href,opts){window.pushes++;window.sourceScrollY=scrollY;window.pushScrollOption=opts?.scroll;window.completeRoute=()=>{history.pushState({},"",href);if(opts?.scroll!==false)scrollTo(0,0);dispatchEvent(new Event("route"))}}};
         export function useRouter(){return router}
       `}));
     }}]
@@ -59,6 +59,7 @@ test("inert published detail previews keep viewport ratio and zoom only matching
     });
     const hover=page.locator("[data-detail-hover-preview]");
     const zoom=page.locator("[data-detail-zoom-overlay]");
+    const loader=page.locator("[data-route-transition]");
     await page.goto(origin+"/");
     const first=page.getByRole("link",{name:"React data tables"});
     const second=page.getByRole("link",{name:"CtrlSec"});
@@ -113,50 +114,34 @@ test("inert published detail previews keep viewport ratio and zoom only matching
     }
     await first.hover();await hover.waitFor();
     // Ctrl/command modified clicks must bypass the global transition.
-    await first.click({modifiers:["Control"]});assert.equal(await zoom.count(),0);assert.equal(await page.evaluate(()=>window.pushes),0);
-    await first.click();await zoom.waitFor();
-    assert.equal(await page.evaluate(()=>window.pushes),1,"route push begins immediately");
-    assert.equal(await page.evaluate(()=>window.pushScrollOption),false,"animated forward navigation defers Next scroll");
-    const sourceY=await page.evaluate(()=>window.sourceScrollY);
-    assert.ok(sourceY>0,"source was scrolled before navigation");
+    await first.click({modifiers:["Control"]});assert.equal(await loader.count(),0);assert.equal(await page.evaluate(()=>window.pushes),0);
+    await first.click();await loader.waitFor();
+    assert.equal(await zoom.count(),0,"no zoom overlay from a hover preview");
+    await hover.waitFor({state:"detached"});
+    await page.waitForFunction(()=>window.pushes===1);
+    assert.notEqual(await page.evaluate(()=>window.pushScrollOption),false,"standard Next scroll restoration retained");
     assert.equal(new URL(page.url()).pathname,"/");
-    // After zoom animation the overlay still remains during the simulated network delay.
-    await page.waitForTimeout(480);assert.equal(await zoom.count(),1);
-    await page.getByRole("status").filter({hasText:"Opening article"}).waitFor();
-    // Initial wheel intent cannot move the still-visible source route.
-    await page.mouse.wheel(0,300);
-    assert.ok(Math.abs(await page.evaluate(()=>scrollY)-sourceY)<=1,"waiting preserves source scroll for Back");
-    if(process.env.DETAIL_PREVIEW_SCREENSHOTS)await page.screenshot({path:resolve(process.env.DETAIL_PREVIEW_SCREENSHOTS,"detail-preview-zoom.png")});
+    await page.waitForTimeout(480);assert.equal(await loader.count(),1,"logo remains visible during network delay");
+    assert.ok((await loader.innerText()).includes("React data tables"));
     await page.evaluate(()=>window.completeRoute());
     await page.waitForURL(origin+"/blogs/a");
     await page.locator('main[data-detail-ready="/blogs/a"]').waitFor();
-    await zoom.waitFor({state:"detached"});assert.equal(await page.getByRole("heading",{name:"React data tables"}).count(),1);
-    assert.equal(await page.evaluate(()=>scrollY),0,"real destination already starts at top before handoff");
-    assert.equal(await page.getByRole("status").filter({hasText:"Opening article"}).count(),0,"waiting status gone");
-    assert.equal(await page.evaluate(()=>document.activeElement?.tagName),"MAIN");
+    await loader.waitFor({state:"detached"});assert.equal(await page.getByRole("heading",{name:"React data tables"}).count(),1);
+    assert.equal(await page.evaluate(()=>scrollY),0,"destination starts at top");
     await page.mouse.move(800,400);await page.mouse.wheel(0,400);await page.waitForFunction(()=>scrollY>100);
-    const wheelY=await page.evaluate(()=>scrollY);
-    await page.keyboard.press("PageDown");await page.waitForFunction(y=>scrollY>y+100,wheelY);
     assert.notEqual(await page.evaluate(()=>document.body.style.overflow),"hidden","no scroll lock after reveal");
-    await page.goBack();await first.waitFor();assert.equal(await zoom.count(),0);assert.equal(await hover.count(),0);
+    await page.goBack();await first.waitFor();assert.equal(await loader.count(),0);assert.equal(await hover.count(),0);
     // Narrow/touch and reduced motion retain ordinary navigation, without hidden content.
     await page.setViewportSize({width:390,height:844});await first.hover();await page.waitForTimeout(220);assert.equal(await hover.count(),0);
     await page.setViewportSize({width:1440,height:900});await page.emulateMedia({reducedMotion:"reduce"});await first.hover();await page.waitForTimeout(220);assert.equal(await hover.count(),0);
-    await first.focus();await first.press("Enter");assert.equal(await zoom.count(),0);assert.equal(await page.evaluate(()=>window.pushes),1);
+    await first.focus();await first.press("Enter");assert.equal(await loader.count(),0);assert.equal(await page.evaluate(()=>window.pushes),1);
     assert.ok(await page.evaluate(()=>window.nativeClicks)>=2);
-    // Cancel a still-pending transition via popstate: the faded overlay must
-    // release cursor/scroll interception and remove its landing marker.
+    // Back cancels a pending loader before navigation is dispatched.
     await page.emulateMedia({reducedMotion:"no-preference"});
-    await first.hover();await hover.waitFor();
-    await first.click();await zoom.waitFor({state:"attached"});
-    await page.getByRole("status").filter({hasText:"Opening article"}).waitFor();
+    await first.hover();await hover.waitFor();await first.click();await loader.waitFor({state:"attached"});
     await page.evaluate(()=>dispatchEvent(new PopStateEvent("popstate")));
-    await zoom.waitFor({state:"detached"});
-    assert.equal(await page.getByRole("status").filter({hasText:"Opening article"}).count(),0);
-    assert.equal(await page.evaluate(()=>document.body.dataset.detailZoomTarget),undefined);
-    const cancelledY=await page.evaluate(()=>scrollY);
-    await page.mouse.move(800,400);await page.mouse.wheel(0,250);
-    await page.waitForFunction(y=>scrollY>y+20,cancelledY);
+    await loader.waitFor({state:"detached"});await page.waitForTimeout(500);
+    assert.equal(await page.evaluate(()=>window.pushes),1,"cancel avoids delayed route push");
     assert.deepEqual(external,[],"preview makes no outside requests");
     await context.close();
   } finally {await browser.close()}

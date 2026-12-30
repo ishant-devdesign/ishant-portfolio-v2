@@ -1,11 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { DetailPagePreview, previewAllowed, readDetailPreview, viewportSize, type DetailPreviewData } from "./detail-page-preview";
-
-type ZoomPreview = { data: DetailPreviewData; viewport: {width:number;height:number}; rect: {left:number;top:number;width:number;height:number}; initialOpacity:number };
 
 const LOGO_I_PATH =
   "M10.496 0V10.496H0V0H10.496ZM10.496 17.472V73.472H0V17.472H10.496Z";
@@ -537,23 +534,6 @@ function RouteTransitionLogo() {
   );
 }
 
-// Once the handoff exits, the fading image is purely decorative: no
-// pointer hit testing, cursor hiding or scroll interception remains.
-function DetailZoomOverlay({zoom}:{zoom:ZoomPreview}) {
-  const present=useIsPresent();
-  return <motion.div
-    data-detail-zoom-overlay
-    data-cursor-hide={present?"true":undefined}
-    aria-hidden="true"
-    className={`fixed left-0 top-0 z-[10000] overflow-hidden bg-[#050505] shadow-2xl ${present?"pointer-events-auto":"pointer-events-none"}`}
-    style={{width:zoom.viewport.width,height:zoom.viewport.height,transformOrigin:"top left"}}
-    initial={{x:zoom.rect.left,y:zoom.rect.top,scale:zoom.rect.width/zoom.viewport.width,borderRadius:12/(zoom.rect.width/zoom.viewport.width),opacity:zoom.initialOpacity}}
-    animate={{x:0,y:0,scale:1,borderRadius:0,opacity:1}}
-    exit={{opacity:0,transition:{duration:0.18,ease:[0.33,1,0.68,1]}}}
-    transition={{duration:0.46,ease:[0.22,1,0.36,1],opacity:{duration:0.18}}}
-  ><DetailPagePreview data={zoom.data} viewport={zoom.viewport}/></motion.div>;
-}
-
 export function RouteTransition() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -564,64 +544,22 @@ export function RouteTransition() {
   const pushTimeoutRef = useRef<number | null>(null);
 
   const [visible, setVisible] = useState(false);
-  const [zoom, setZoom] = useState<ZoomPreview | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const zoomRef = useRef<ZoomPreview | null>(null);
-  const zoomStarted = useRef(0);
-  const zoomFrame = useRef<number | null>(null);
-  const zoomTimeout = useRef<number | null>(null);
-  const waitingTimer = useRef<number | null>(null);
-  const scrollInputCleanup = useRef<(() => void) | null>(null);
-  const viewportFallbackTarget = useRef<string | null>(null);
-  const endZoom = () => {
-    if (zoomFrame.current !== null) cancelAnimationFrame(zoomFrame.current);
-    if (zoomTimeout.current !== null) clearTimeout(zoomTimeout.current);
-    if(waitingTimer.current!==null)clearTimeout(waitingTimer.current);
-    waitingTimer.current=null;
-    scrollInputCleanup.current?.();
-    scrollInputCleanup.current=null;
-    zoomFrame.current = zoomTimeout.current = null;
-    zoomRef.current = null;
-    delete document.body.dataset.detailZoomTarget;
-    pendingHrefRef.current = null;
-    setZoom(null);
-    setWaiting(false);
-  };
-  const endZoomRef = useRef(endZoom);
-  useEffect(() => {endZoomRef.current = endZoom;});
-  useEffect(() => {
-    const reset = () => {
-      if (pushTimeoutRef.current !== null) clearTimeout(pushTimeoutRef.current);
-      viewportFallbackTarget.current=null;
-      endZoomRef.current();
-      setVisible(false);
-    };
-    window.addEventListener("popstate",reset);
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-    const viewportFallback=()=>{
-      const target=zoomRef.current?.data.href;
-      if(!target)return;
-      if(window.location.pathname===target)window.scrollTo({top:0,left:0,behavior:"instant"});
-      else viewportFallbackTarget.current=target;
-      endZoomRef.current();
-    };
-    const motionChange=()=>{if(reduced.matches)viewportFallback();};
-    reduced.addEventListener("change",motionChange);
-    // A resize invalidates the frozen source rectangle. Let the real page proceed.
-    const resize=viewportFallback;
-    window.addEventListener("resize",resize);
-    return()=>{window.removeEventListener("popstate",reset);window.removeEventListener("resize",resize);reduced.removeEventListener("change",motionChange); if(zoomFrame.current!==null)cancelAnimationFrame(zoomFrame.current);if(zoomTimeout.current!==null)clearTimeout(zoomTimeout.current);if(waitingTimer.current!==null)clearTimeout(waitingTimer.current);scrollInputCleanup.current?.();delete document.body.dataset.detailZoomTarget;};
-  }, []);
   const [label, setLabel] = useState(formatPathname(pathname));
 
   const search = searchParams.toString();
   const currentRoute = search ? `${pathname}?${search}` : pathname;
 
   useEffect(() => {
+    const reset = () => {
+      if (pushTimeoutRef.current !== null) window.clearTimeout(pushTimeoutRef.current);
+      pushTimeoutRef.current = null;
+      pendingHrefRef.current = null;
+      setVisible(false);
+    };
+    window.addEventListener("popstate",reset);
     return () => {
-      if (pushTimeoutRef.current) {
-        window.clearTimeout(pushTimeoutRef.current);
-      }
+      window.removeEventListener("popstate",reset);
+      if (pushTimeoutRef.current !== null) window.clearTimeout(pushTimeoutRef.current);
     };
   }, []);
 
@@ -631,15 +569,9 @@ export function RouteTransition() {
       return;
     }
 
-    if(viewportFallbackTarget.current){
-      if(pathname===viewportFallbackTarget.current)window.scrollTo({top:0,left:0,behavior:"instant"});
-      viewportFallbackTarget.current=null;
-    }
-    if (pendingHrefRef.current && !zoomRef.current) {
+    if (pendingHrefRef.current) {
       pendingHrefRef.current = null;
       setVisible(false);
-    } else if (zoomRef.current && pathname !== zoomRef.current.data.href) {
-      endZoomRef.current();
     }
 
     setLabel(formatPathname(pathname));
@@ -672,111 +604,11 @@ export function RouteTransition() {
 
       const href = normalizeHref(anchor.href);
 
-      if (!href) return;
+      if (!href || window.matchMedia("(prefers-reduced-motion: reduce)").matches || event.detail===0) return;
 
-      if (zoomRef.current) { event.preventDefault(); return; }
-      const preview = readDetailPreview(anchor);
-      const previewNode = document.querySelector<HTMLElement>("[data-detail-hover-preview]");
-      // Only zoom a visible miniature of this exact published destination.
-      // Keyboard, touch, reduced motion, modified clicks and early clicks retain normal navigation.
-      if (preview && previewAllowed() && event.detail > 0 &&
-          previewNode?.dataset.detailHoverPreview === preview.href &&
-          !zoomRef.current) {
-        const rect=previewNode.getBoundingClientRect();
-        const viewport=viewportSize();
-        if(rect.width>0&&rect.height>0&&rect.left>=0&&rect.top>=0&&rect.right<=viewport.width+1&&rect.bottom<=viewport.height+1){
-          event.preventDefault();
-          const next={data:preview,viewport,rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height},initialOpacity:Number(getComputedStyle(previewNode).opacity)||0};
-          zoomRef.current=next;
-          document.body.dataset.detailZoomTarget=preview.href;
-          zoomStarted.current=performance.now();
-          pendingHrefRef.current=href;
-          setZoom(next);
-          setVisible(false);
-          window.dispatchEvent(new Event("detail-preview:navigate"));
-          // Preserve the source entry's scroll position for Back. Next's
-          // automatic scroll can happen after the preview starts revealing;
-          // perform one instant reset on the matching mounted destination instead.
-          router.push(href,{scroll:false});
-          let matchedFrames=0;
-          let reachedAt=0;
-          let resetOnDestination=false;
-          let targetReady=false;
-          let destinationMain:HTMLElement|null=null;
-          const instantTop=()=>window.scrollTo({top:0,left:0,behavior:"instant"});
-          const finish=()=>{
-            if(destinationMain?.isConnected)destinationMain.focus({preventScroll:true});
-            endZoomRef.current();
-          };
-          // During a genuinely pending transition, keep the old route's
-          // scroll position stable. Once ready, release early scroll intent
-          // before the event's native default action. No global overflow lock.
-          const interceptScroll=(event:Event)=>{
-            if(zoomRef.current!==next)return;
-            if(event instanceof KeyboardEvent&&!["ArrowUp","ArrowDown","PageUp","PageDown","Home","End"," "].includes(event.key))return;
-            if(targetReady){finish();return;}
-            event.preventDefault();
-            setWaiting(true);
-          };
-          window.addEventListener("wheel",interceptScroll,{capture:true,passive:false});
-          window.addEventListener("touchmove",interceptScroll,{capture:true,passive:false});
-          window.addEventListener("keydown",interceptScroll,true);
-          scrollInputCleanup.current=()=>{
-            window.removeEventListener("wheel",interceptScroll,true);
-            window.removeEventListener("touchmove",interceptScroll,true);
-            window.removeEventListener("keydown",interceptScroll,true);
-          };
-          waitingTimer.current=window.setTimeout(()=>{if(zoomRef.current===next)setWaiting(true);},650);
-          const check=()=>{
-            if(zoomRef.current!==next)return;
-            const reached=window.location.pathname===preview.href;
-            if(reached&&!reachedAt)reachedAt=performance.now();
-            destinationMain=reached?Array.from(document.querySelectorAll<HTMLElement>("[data-detail-ready]")).find(node=>node.dataset.detailReady===preview.href&&node.isConnected)??null:null;
-            if(destinationMain&&!resetOnDestination){
-              resetOnDestination=true;
-              instantTop();
-            }
-            // Cancel delayed browser scroll targeting the old document while
-            // the real destination is concealed. Stop resetting the instant
-            // the handoff finishes; the user then owns scrolling.
-            if(destinationMain&&Math.abs(window.scrollY)>0.5)instantTop();
-            let headingVisible=false;
-            if(destinationMain){
-              const heading=destinationMain.querySelector("h1");
-              headingVisible=Boolean(heading?.getBoundingClientRect().height);
-              for(let element:HTMLElement|null=heading; headingVisible&&element&&element!==destinationMain.parentElement; element=element.parentElement){
-                const style=getComputedStyle(element);
-                if(Number(style.opacity)<0.95||style.visibility==="hidden"||style.display==="none")headingVisible=false;
-              }
-            }
-            // The hero is now the first visual immediately after the heading.
-            // Keep the miniature until the visible real image is ready.
-            const cover=destinationMain?.querySelector<HTMLImageElement>("[data-detail-cover] img");
-            const coverReady=!cover || cover.getBoundingClientRect().top>=window.innerHeight || cover.complete;
-            const ready=Boolean(destinationMain&&headingVisible&&coverReady&&Math.abs(window.scrollY)<=0.5);
-            matchedFrames=ready?matchedFrames+1:0;
-            targetReady=matchedFrames>=2;
-            if(targetReady&&performance.now()-zoomStarted.current>=460){finish();return;}
-            // If an error/not-found page arrived rather than a published
-            // target, release the overlay and restore ordinary interaction.
-            if(reachedAt && performance.now()-reachedAt>2500 && !targetReady){instantTop();endZoomRef.current();return;}
-            zoomFrame.current=requestAnimationFrame(check);
-          };
-          zoomFrame.current=requestAnimationFrame(check);
-          zoomTimeout.current=window.setTimeout(()=>{
-            if(zoomRef.current!==next)return;
-            if(window.location.pathname===preview.href)instantTop();
-            endZoomRef.current();
-            // The client transition failed to reach the target; fall back to
-            // ordinary navigation, only if still on the original page.
-            if(window.location.pathname!==preview.href)window.location.assign(href);
-          },10000);
-          return;
-        }
-      }
-      if (preview || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       event.preventDefault();
-
+      if(pendingHrefRef.current)return;
+      window.dispatchEvent(new Event("detail-preview:navigate"));
       pendingHrefRef.current = href;
       setLabel(
         getRouteTransitionLabel(
@@ -804,20 +636,13 @@ export function RouteTransition() {
   }, [router]);
 
   return (
-    <>
-    <AnimatePresence>
-      {zoom && <DetailZoomOverlay key={`detail-zoom-${zoom.data.href}`} zoom={zoom}/>}
-    </AnimatePresence>
-    {zoom&&waiting&&<div role="status" aria-live="polite" className="pointer-events-none fixed bottom-6 left-1/2 z-[10001] -translate-x-1/2 rounded-full border border-white/15 bg-[#111]/95 px-4 py-2.5 text-xs text-white/80 shadow-lg">
-      <span aria-hidden="true" className="mr-2 inline-block size-1.5 rounded-full bg-white/80 motion-safe:animate-pulse"/>
-      Opening {zoom.data.kind==="blog"?"article":"project"}…
-    </div>}
     <AnimatePresence>
       {visible && (
         <motion.div
           key={`route-transition-${label}`}
           data-cursor-hide="true"
-          className="pointer-events-auto fixed inset-0 z-[350] flex items-center justify-center overflow-hidden bg-[#050505] backdrop-blur-2xl"
+          data-route-transition
+          className="pointer-events-auto fixed inset-0 z-[10000] flex items-center justify-center overflow-hidden bg-[#050505] backdrop-blur-2xl"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -861,6 +686,5 @@ export function RouteTransition() {
         </motion.div>
       )}
     </AnimatePresence>
-    </>
   );
 }
