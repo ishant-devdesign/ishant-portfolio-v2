@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
 import { PrismAsyncLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import tsx from "react-syntax-highlighter/dist/cjs/languages/prism/tsx";
 import jsx from "react-syntax-highlighter/dist/cjs/languages/prism/jsx";
@@ -88,6 +88,9 @@ async function loadRuntime(mode: string) {
 }
 
 type Layout = "stack" | "split" | "code" | "preview";
+const MIN_PREVIEW_HEIGHT = 160;
+const MAX_PREVIEW_HEIGHT = 700;
+const PREVIEW_HEIGHT_STEP = 20;
 const control = "inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:opacity-40 disabled:cursor-not-allowed";
 const inputStyle = "min-w-0 rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-sm text-white outline-none focus:border-white/50";
 const activeControl = "!border-white !bg-white !text-black hover:!bg-white/85";
@@ -340,6 +343,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       )}
     </div>
   );
+  const heightProgress = (height - MIN_PREVIEW_HEIGHT) / (MAX_PREVIEW_HEIGHT - MIN_PREVIEW_HEIGHT);
   const output = showOutput ? (
     <div className="min-w-0 border-b border-white/10 bg-[#101010]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
@@ -358,10 +362,6 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
               className="block w-full border-0" style={{height, background: light ? "#f8f8f8" : "#101010"}} /> :
             <div className="grid place-items-center text-sm text-white/55" style={{height}}>{running ? "Preparing the isolated preview…" : "Run the example to see the output."}</div>}
         </div>
-      </div>
-      <div className="flex items-center gap-3 border-t border-white/8 px-4 py-2.5">
-        <label className="text-xs text-white/60 flex items-center gap-2">Height <input aria-label="Preview height" type="range" min={160} max={700} step={20} value={height} onChange={event => setHeight(Number(event.target.value))} className="w-20 accent-white sm:w-28"/><span className="font-mono text-[11px]">{height}px</span></label>
-        <span className="ml-auto text-[10px] tracking-wide text-white/50">Isolated browser</span>
       </div>
     </div>
   ) : null;
@@ -451,6 +451,21 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       </div>
       {error ? <p role="alert" className="border-b border-white/10 bg-rose-400/8 px-4 py-2 text-xs text-rose-200">{error}</p> : null}
       {workspace.showPreview && !mode && !editable ? <p className="border-b border-white/10 px-4 py-2 text-xs text-white/60">This language is code-only in the browser.</p> : null}
+      {showOutput ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 bg-[#101010] px-4 py-2">
+          <label className="flex min-w-0 flex-[1_1_11rem] items-center gap-3 text-xs text-white/60">
+            <span className="shrink-0">Height</span>
+            <input aria-label="Preview height" aria-valuetext={`${height} pixels`} type="range"
+              min={MIN_PREVIEW_HEIGHT} max={MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} value={height}
+              onChange={event => setHeight(Number(event.target.value))}
+              data-cursor-hide="true"
+              className="code-lab-height-range min-w-16 max-w-48 flex-1"
+              style={{ "--height-fill": `calc(${heightProgress * 100}% + ${9 - 18 * heightProgress}px)` } as CSSProperties} />
+            <span className="w-[6ch] shrink-0 text-right font-mono text-[11px] tabular-nums">{height}px</span>
+          </label>
+          <span className="shrink-0 text-[10px] tracking-wide text-white/50">Isolated browser</span>
+        </div>
+      ) : null}
       <div className={cn("grid min-w-0", showCode && showOutput && layout === "split" && "lg:grid-cols-2")}>
         {layout === "stack" ? <>{output}{showCode ? editor : null}</> : <>{showCode ? editor : null}{output}</>}
       </div>
