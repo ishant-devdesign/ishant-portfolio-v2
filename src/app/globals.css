@@ -121,109 +121,27 @@ a {
 }
 
 /* The video player's 6px white progress track, with a visible native range handle. */
-.code-lab-height-range {
-  --height-fill: 50%;
-  -webkit-appearance: none;
-  appearance: none;
-  height: 2rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  margin: 0 0.5rem;
-  cursor: grab;
-  touch-action: pan-y;
+[data-code-lab-shell]:fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100dvw;
+  height: 100dvh;
+  overflow: auto;
+  border-radius: 0;
+  background: #101010;
 }
-
-@media (min-width: 40rem) {
-  .code-lab-height-range {
-    margin-inline: 0.75rem;
-  }
+.code-lab-height-track { cursor: ew-resize; }
+.code-lab-height-trigger { cursor: pointer; }
+body[data-cursor-enabled="true"] .code-lab-height-track,
+body[data-cursor-enabled="true"] .code-lab-height-trigger { cursor: none; }
+.code-lab-height-track:focus-visible, .code-lab-height-trigger:focus-visible {
+  outline: 2px solid rgba(255,255,255,.85);
+  outline-offset: -2px;
 }
-
-.code-lab-height-range:active {
-  cursor: grabbing;
-}
-
-@media (pointer: fine) {
-  body[data-cursor-enabled="true"] .code-lab-height-range {
-    cursor: grab;
-  }
-
-  body[data-cursor-enabled="true"] .code-lab-height-range:active {
-    cursor: grabbing;
-  }
-}
-
-.code-lab-height-range:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.85);
-  outline-offset: 2px;
-}
-
-.code-lab-height-range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 999px;
-  background: linear-gradient(to right, #fff var(--height-fill), rgba(255, 255, 255, 0.25) var(--height-fill));
-}
-
-.code-lab-height-range::-moz-range-track {
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.25);
-}
-
-.code-lab-height-range::-moz-range-progress {
-  height: 6px;
-  border-radius: 999px;
-  background: #fff;
-}
-
-.code-lab-height-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -6px;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 3px, #101010 3.5px);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
-}
-
-.code-lab-height-range::-moz-range-thumb {
-  box-sizing: border-box;
-  width: 18px;
-  height: 18px;
-  border: 2px solid rgba(255, 255, 255, 0.9);
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0 3px, #101010 3.5px);
-  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
-}
-
-.code-lab-height-range:hover::-webkit-slider-thumb,
-.code-lab-height-range:active::-webkit-slider-thumb,
-.code-lab-height-range:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
-}
-
-.code-lab-height-range:hover::-moz-range-thumb,
-.code-lab-height-range:active::-moz-range-thumb,
-.code-lab-height-range:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.18);
-}
-
-@media (pointer: coarse) {
-  .code-lab-height-range {
-    height: 2.75rem;
-  }
-}
-
 @media (forced-colors: active) {
-  .code-lab-height-range {
-    -webkit-appearance: auto;
-    appearance: auto;
-  }
+  [data-height-rail] { background: GrayText; }
+  [data-height-rail] > div { background: Highlight; }
 }
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

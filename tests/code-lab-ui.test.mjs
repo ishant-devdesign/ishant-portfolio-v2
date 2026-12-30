@@ -106,124 +106,141 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
       assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),height);
       assert.equal(await codeViewport.evaluate(el=>el.clientHeight),height,"Split links the actual code viewport to the preview height");
     };
-    await heightSlider.scrollIntoViewIfNeeded();
-    await heightSlider.fill("400");
+    const heightButton=page.getByRole("button",{name:"Adjust height"});
+    const layoutGroup=page.getByRole("group",{name:"Code lab layout"});
+    const openHeight=async()=>{
+      await heightButton.scrollIntoViewIfNeeded();
+      await heightButton.hover();
+      await heightSlider.waitFor();
+      await page.waitForFunction(()=>document.querySelector('[data-height-rail]')?.getBoundingClientRect().width > 40);
+    };
+    const closeHeight=async()=>{
+      if(await heightSlider.count())await heightSlider.press("Escape");
+      await page.mouse.move(0,0);
+      await layoutGroup.waitFor({state:"visible"});
+    };
+    const setHeight=async value=>{
+      await openHeight();
+      await heightSlider.press("Home");
+      for(let n=160;n<value;n+=20)await heightSlider.press("ArrowRight");
+      assert.equal(await heightSlider.getAttribute("aria-valuenow"),String(value));
+    };
+    await openHeight();
+    assert.equal(await layoutGroup.isVisible(),false);
+    await setHeight(400);
     await assertLinkedHeight(400);
-    assert.equal(await heightSlider.getAttribute("aria-valuetext"),"400 pixels");
-    const capsule = await heightSlider.evaluate(el => {
-      const label = el.closest("label");
-      const css = getComputedStyle(label);
-      const input = el.getBoundingClientRect();
-      const wrapper = label.getBoundingClientRect();
-      return {
-        label: label.textContent, height: wrapper.height, radius: css.borderTopLeftRadius,
-        background: css.backgroundColor, shadow: css.boxShadow, backdrop: css.backdropFilter,
-        border: css.borderTopWidth, padding: css.paddingLeft, trackInset: input.left-wrapper.left,
-        sharesPlayerChrome: ["rounded-full","border-white/10","bg-black/55","backdrop-blur-xl","backdrop-saturate-150"].every(token=>label.classList.contains(token))
-      };
+    const capsule=await heightSlider.evaluate(el=>{
+      const outer=el.closest('[data-height-capsule]');
+      const rail=el.querySelector('[data-height-rail]');
+      return {cursor:outer.hasAttribute('data-cursor'),track:getComputedStyle(rail).height,classes:outer.className};
     });
-    assert.equal(capsule.sharesPlayerChrome,true,"height slider uses the archive player's glass capsule styles");
-    assert.match(capsule.label,/Height.*400px/);
-    assert.equal(capsule.height,48);
-    assert.ok(parseFloat(capsule.radius)>=24);
-    assert.notEqual(capsule.background,"rgba(0, 0, 0, 0)");
-    assert.notEqual(capsule.shadow,"none");
-    assert.match(capsule.backdrop,/blur\(/);
-    assert.match(capsule.backdrop,/saturate\(/);
-    assert.equal(capsule.border,"1px");
-    assert.ok(parseFloat(capsule.padding)>=16);
-    assert.ok(capsule.trackInset>=40,"track remains inset within the capsule");
-    const styles = await heightSlider.evaluate(el => {
-      const css = getComputedStyle(el);
-      return {appearance: css.appearance, cursor: css.cursor, height: css.height, margin: css.marginInlineStart, fill: css.getPropertyValue("--height-fill")};
+    assert.equal(capsule.cursor,true);
+    assert.equal(capsule.track,'6px');
+
+    assert.match(capsule.classes,/bg-black\/55/);
+    const before=await heightSlider.boundingBox();
+    await page.mouse.move(before.x+before.width/2,before.y+before.height/2);
+    await page.waitForFunction(()=>{
+      const orb=document.querySelector('[class*="z-[999998]"]');
+      const capsule=document.querySelector('[data-height-capsule]');
+      return orb&&capsule&&Math.abs(orb.getBoundingClientRect().width-capsule.getBoundingClientRect().width)<8;
     });
-    assert.equal(styles.appearance, "none");
-    assert.equal(styles.cursor, "grab");
-    assert.ok(parseFloat(styles.height) >= 32);
-    assert.equal(styles.margin,"12px","desktop slider gets the same inset spacing as the video timeline");
-    assert.match(styles.fill, /44\.4/);
-    assert.match(css, /\.code-lab-height-range::?-webkit-slider-runnable-track/);
-    assert.match(css, /\.code-lab-height-range::?-webkit-slider-thumb/);
-    assert.match(css, /radial-gradient\(circle,\s*(?:#fff|white)/);
-    const rectBefore = await heightSlider.boundingBox();
-    await heightSlider.focus();
     await heightSlider.press("ArrowRight");
-    assert.equal(await heightSlider.inputValue(),"420");
     await assertLinkedHeight(420);
-    assert.equal(await heightSlider.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
-    let rectAfter = await heightSlider.boundingBox();
-    assert.ok(Math.abs(rectAfter.y - rectBefore.y) <= 1, "height slider stays vertically stable when resized with the keyboard");
-    // Real pointer drag: the range must not move below the changing iframe, nor
-    // should the cursor have to chase the controller during the gesture.
-    const thumbX = rectAfter.x+9+(rectAfter.width-18)*(420-160)/(700-160);
-    const thumbY = rectAfter.y+rectAfter.height/2;
-    await page.mouse.move(thumbX,thumbY);
+    assert.ok(Math.abs((await heightSlider.boundingBox()).y-before.y)<=1);
+    await page.mouse.move(before.x+before.width/2,before.y+before.height/2);
     await page.mouse.down();
-    await page.mouse.move(rectAfter.x+rectAfter.width-12,thumbY,{steps:8});
-    assert.equal(await heightSlider.evaluate(el=>getComputedStyle(el).cursor),"grabbing");
-    assert.ok(Number(await heightSlider.inputValue()) >= 660);
-    await assertLinkedHeight(Number(await heightSlider.inputValue()));
-    assert.ok(Math.abs((await heightSlider.boundingBox()).y - rectAfter.y)<=1,"height slider stays put during a real drag");
+    await page.mouse.move(before.x+before.width+30,before.y+before.height/2,{steps:6});
     await page.mouse.up();
-    await heightSlider.press("Home");
-    assert.equal(await heightSlider.inputValue(),"160");
-    await assertLinkedHeight(160);
-    await heightSlider.press("End");
-    assert.equal(await heightSlider.inputValue(),"700");
+    assert.equal(await heightSlider.getAttribute('aria-valuenow'),'700');
     await assertLinkedHeight(700);
+    await closeHeight();
     await page.getByRole("button",{name:"Both",exact:true}).click();
-    const standaloneAdminHeight = await codeViewport.evaluate(el=>el.clientHeight);
-    assert.equal(standaloneAdminHeight,320);
-    for (const value of [160,400,700]) {
-      await heightSlider.fill(String(value));
+    const standaloneAdminHeight=await codeViewport.evaluate(el=>el.clientHeight);
+    for(const value of [160,400,700]){
+      await setHeight(value);
       assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),value);
-      assert.equal(await codeViewport.evaluate(el=>el.clientHeight),standaloneAdminHeight,"Both leaves the admin editor height independent");
+      assert.equal(await codeViewport.evaluate(el=>el.clientHeight),standaloneAdminHeight);
     }
+    await closeHeight();
     await page.getByRole("button",{name:"Code",exact:true}).click();
-    assert.equal(await heightSlider.count(),0,"Code-only layout hides preview height controls");
-    assert.equal(await codeViewport.evaluate(el=>el.clientHeight),standaloneAdminHeight);
+    assert.equal(await heightButton.count(),0);
     await page.getByRole("button",{name:"Split",exact:true}).click();
     await assertLinkedHeight(700);
-    // Admin Split collapses to stacked on small screens; the editor height also
-    // changes there. The shared toolbar is intentionally above both panes.
     await page.setViewportSize({width:390,height:844});
-    await heightSlider.scrollIntoViewIfNeeded();
-    const mobileBefore = await heightSlider.boundingBox();
-    await heightSlider.press("Home");
+    await setHeight(160);
     await assertLinkedHeight(160);
-    const mobileAfter = await heightSlider.boundingBox();
-    assert.ok(Math.abs(mobileAfter.y-mobileBefore.y)<=1,"slider is stable in the stacked mobile editor");
-    assert.ok(mobileAfter.x >= 0 && mobileAfter.x+mobileAfter.width <= 390);
-    const mobileCapsule = await heightSlider.evaluate(el => {
-      const rect = el.closest("label").getBoundingClientRect();
-      return { x:rect.x, width:rect.width, height:rect.height };
-    });
-    assert.equal(mobileCapsule.height,44);
-    assert.equal(await heightSlider.evaluate(el=>getComputedStyle(el).marginInlineStart),"8px");
-    assert.ok(mobileCapsule.x>=0 && mobileCapsule.x+mobileCapsule.width<=390,"capsule fits mobile viewport");
+    const mobileBox=await heightSlider.boundingBox();
+    assert.ok(mobileBox.x>=0&&mobileBox.x+mobileBox.width<=390);
+    await closeHeight();
+    // CDP touch gestures cover the same mobile pointer events as real devices,
+    // including a tap after a drag where Chrome may suppress a synthetic click.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:1});
+    const touch=async (type,x,y)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:type==="touchEnd"?[]:[{x,y}]});
+    await heightButton.scrollIntoViewIfNeeded();
+    const icon=await heightButton.boundingBox();
+    await touch("touchStart",icon.x+icon.width/2,icon.y+icon.height/2);
+    await touch("touchEnd");
+    await heightSlider.waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-height-rail]')?.getBoundingClientRect().width>40);
+    const track=await heightSlider.boundingBox();
+    await touch("touchStart",track.x+track.width/2,track.y+track.height/2);
+    await touch("touchMove",track.x+track.width-1,track.y+track.height/2);
+    await touch("touchEnd");
+    await page.waitForFunction(()=>document.querySelector('[role=slider]')?.getAttribute("aria-valuenow")==="700");
+    await assertLinkedHeight(700);
+    await touch("touchStart",icon.x+icon.width/2,icon.y+icon.height/2);
+    await touch("touchEnd");
+    await layoutGroup.waitFor({state:"visible"});
+    await cdp.send("Emulation.setTouchEmulationEnabled",{enabled:false});
+    await cdp.detach();
     await page.setViewportSize({width:1280,height:1000});
-    await heightSlider.fill("400");
+    await setHeight(400);
+    await closeHeight();
     await page.getByTitle("Run or reset preview").click();
     await page.frameLocator("iframe").getByRole("button",{name:"Count: 0"}).waitFor();
     await page.getByRole("button",{name:"Public view"}).click();
     assert.equal(await page.getByRole("button",{name:"Duplicate block"}).count(),0);
-    for (const value of [160,400,700]) {
-      await heightSlider.fill(String(value));
+    for(const value of [160,400,700]){
+      await setHeight(value);
       await assertLinkedHeight(value);
     }
+    await closeHeight();
     await page.getByRole("button",{name:"Both",exact:true}).click();
     await page.locator("pre").first().waitFor();
-    const standalonePublicHeight = await codeViewport.evaluate(el=>el.clientHeight);
-    for (const value of [160,400,700]) {
-      await heightSlider.fill(String(value));
+    const standalonePublicHeight=await codeViewport.evaluate(el=>el.clientHeight);
+    for(const value of [160,400,700]){
+      await setHeight(value);
       assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),value);
-      assert.equal(await codeViewport.evaluate(el=>el.clientHeight),standalonePublicHeight,"Both leaves public code height independent");
+      assert.equal(await codeViewport.evaluate(el=>el.clientHeight),standalonePublicHeight);
     }
+    await closeHeight();
     await page.getByRole("button",{name:"Code",exact:true}).click();
-    assert.equal(await heightSlider.count(),0);
+    assert.equal(await heightButton.count(),0);
     await page.getByRole("button",{name:"Split",exact:true}).click();
-    await heightSlider.fill("400");
+    await setHeight(400);
     await assertLinkedHeight(400);
+    await closeHeight();
+    if(await page.evaluate(()=>document.fullscreenEnabled)){
+      await page.getByRole("button",{name:"Fullscreen",exact:true}).click();
+      await page.waitForFunction(()=>!!document.fullscreenElement);
+      assert.equal(await heightButton.count(),0);
+      assert.ok(await codeViewport.evaluate(el=>el.clientHeight)>400);
+      assert.ok(await page.locator("iframe").evaluate(el=>el.clientHeight)>400);
+      await page.getByRole("button",{name:"Both",exact:true}).click();
+      await openHeight();
+      await heightSlider.press("Home");
+      const smaller=await codeViewport.evaluate(el=>el.clientHeight);
+      await heightSlider.press("End");
+      assert.ok(await codeViewport.evaluate(el=>el.clientHeight)<smaller);
+      assert.ok(await codeViewport.evaluate(el=>el.clientHeight)>100);
+      await closeHeight();
+      await page.getByRole("button",{name:"Split",exact:true}).click();
+      await page.getByRole("button",{name:"Exit fullscreen"}).click();
+      await page.waitForFunction(()=>!document.fullscreenElement);
+      await assertLinkedHeight(400);
+    }
     await page.getByRole("button",{name:"Wrap: On"}).click();
     await page.getByRole("button",{name:"Wrap: Off"}).click();
     await page.getByRole("button",{name:"src/theme.css",exact:true}).click();

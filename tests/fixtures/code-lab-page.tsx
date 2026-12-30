@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { CustomCursor } from "../../src/components/motion/custom-cursor";
 import { CodeLab } from "../../src/components/content/code-block";
 
 const sample = {
@@ -14,7 +15,7 @@ const sample = {
 function Fixture() {
   const [data, setData] = useState<Record<string, unknown>>(sample);
   const [edit, setEdit] = useState(true);
-  return <main className="mx-auto max-w-[1000px] p-5 sm:p-10"><h1 className="mb-6 text-3xl text-white">Code Lab · test fixture</h1>
+  return <main className="mx-auto max-w-[1000px] p-5 sm:p-10"><CustomCursor/><h1 className="mb-6 text-3xl text-white">Code Lab · test fixture</h1>
     <button type="button" onClick={() => setEdit(current => !current)} className="mb-4 rounded-lg border border-white/20 p-2 text-white">{edit ? "Public view" : "Admin view"}</button>
     <CodeLab data={data} onChange={edit ? setData : undefined} dragHandle={edit ? <button type="button" aria-label="Drag code block">⋮⋮</button> : undefined} onDuplicate={edit ? () => {} : undefined} onDelete={edit ? () => {} : undefined} />
   </main>;

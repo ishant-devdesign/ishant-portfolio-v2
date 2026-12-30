@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PrismAsyncLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import tsx from "react-syntax-highlighter/dist/cjs/languages/prism/tsx";
 import jsx from "react-syntax-highlighter/dist/cjs/languages/prism/jsx";
@@ -30,7 +30,7 @@ import { Check, Code, Copy, FileCode, FolderOpen, Monitor, Smartphone, Play, Ref
 import { CODE_LANGUAGES, readCodeWorkspace, serializeCodeWorkspace, validFilePath, languageForPath, languageLabel, defaultFileName, normalizeCodeLanguage, previewMode, codeLabDocument, MAX_CODE_FILES, MAX_FILE_CHARS, type CodeWorkspace, type CodeFile } from "@/lib/code-lab";
 import { cn } from "@/lib/utils";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import { mediaControlPillClass } from "@/components/ui/media-control-styles";
+import { CodeLabHeightControl } from "./code-lab-height-control";
 import { codeFormatParser, formatCode, formatCodeOnEnter } from "@/lib/code-format";
 
 SyntaxHighlighter.registerLanguage("jsx", jsx);
@@ -149,6 +149,13 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const [running, setRunning] = useState(false);
   const [runningKey, setRunningKey] = useState("");
   const [expanded, setExpanded] = useState(false);
+  const [heightOpen, setHeightOpen] = useState(false);
+  const [fullscreenHeight, setFullscreenHeight] = useState(DEFAULT_EDITOR_HEIGHT);
+  const [paneHeight, setPaneHeight] = useState(0);
+  const [previewChrome, setPreviewChrome] = useState(82);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const runId = useRef(0);
   const mounted = useRef(true);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -157,6 +164,23 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const showCode = !visible || layout !== "preview";
   const showOutput = visible && layout !== "code";
   const linkedHeight = layout === "split" && showCode && showOutput;
+  const fullscreenStack = expanded && layout === "stack" && showCode && showOutput;
+  const fullscreenMax = Math.max(120, Math.floor((paneHeight-previewChrome-220)/20)*20);
+  const previewHeight = fullscreenStack ? Math.min(fullscreenHeight,fullscreenMax) : height;
+  const adjustableHeight = showOutput && (!expanded || fullscreenStack);
+  useLayoutEffect(()=>{
+    if (!expanded || !gridRef.current) return;
+    const node=gridRef.current;
+    const measure=()=>{
+      setPaneHeight(node.clientHeight);
+      if(previewRef.current && iframeRef.current) setPreviewChrome(previewRef.current.clientHeight-iframeRef.current.clientHeight);
+    };
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(node);
+    if(previewRef.current)observer.observe(previewRef.current);
+    return ()=>observer.disconnect();
+  },[expanded,layout,showOutput]);
   const presentationPending = !editable && showCode && formatSupported && publicFormat?.key !== formatKey;
   const displayCode = !editable && publicFormat?.key === formatKey ? publicFormat.code : file.code;
   const displayLines = displayCode.split("\n");
@@ -310,8 +334,8 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
 
   const dirty = runtimeState?.source !== sourceKey;
   const editor = (
-    <div className="min-w-0 overflow-hidden bg-[#101010]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5">
+    <div className={cn("min-w-0 overflow-hidden bg-[#101010]",expanded&&"flex min-h-0 flex-col")}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5">
         <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-white/75"><FileCode size={15} className="shrink-0 text-white/65" /><span className="break-all">{file.path}</span></span>
         <div className="flex gap-1.5">
           {editable && formatSupported ? <button type="button" title="Format selected file with Prettier" aria-label="Format code" disabled={formatting} className={control} onClick={() => void formatFile(file, true)}><WandSparkles size={14}/> {formatting ? "Formatting…" : "Format"}</button> : null}
@@ -335,11 +359,11 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
           onBlur={() => { if (autoFormat) void formatFile(file); }}
           wrap={wrap ? "soft" : "off"} spellCheck={false} autoCapitalize="off" autoCorrect="off"
           placeholder="// Write your code here"
-          className={cn("block min-h-[160px] w-full overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-white/90 outline-none focus:bg-white/[0.025]", linkedHeight ? "resize-none" : "resize-y")}
-          style={{ height: linkedHeight ? height : DEFAULT_EDITOR_HEIGHT }} />
+          className={cn("block min-h-[160px] w-full overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-white/90 outline-none focus:bg-white/[0.025]", expanded ? "min-h-0 flex-1 resize-none" : linkedHeight ? "resize-none" : "resize-y")}
+          style={expanded ? {height:0,minHeight:0} : { height: linkedHeight ? height : DEFAULT_EDITOR_HEIGHT }} />
       ) : (
-        <div data-code-lab-viewport className={cn("overflow-auto", !linkedHeight && "max-h-[420px]")}
-          style={linkedHeight ? { height } : undefined}>
+        <div data-code-lab-viewport className={cn("overflow-auto", expanded ? "min-h-0 flex-1" : !linkedHeight && "max-h-[420px]")}
+          style={!expanded && linkedHeight ? { height } : undefined}>
           {presentationPending ? <p role="status" className="p-4 text-xs text-white/55">Formatting code…</p> : <SyntaxHighlighter language={file.language === "xml" ? "markup" : file.language} style={vscDarkPlus}
             showLineNumbers wrapLines wrapLongLines={wrap}
             codeTagProps={{ style: { display: "block", minWidth: 0, whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", wordBreak: "normal" } }}
@@ -365,10 +389,9 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       )}
     </div>
   );
-  const heightProgress = (height - MIN_PREVIEW_HEIGHT) / (MAX_PREVIEW_HEIGHT - MIN_PREVIEW_HEIGHT);
   const output = showOutput ? (
-    <div className="min-w-0 border-b border-white/10 bg-[#101010]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
+    <div ref={previewRef} className={cn("min-w-0 border-b border-white/10 bg-[#101010]",expanded&&"flex min-h-0 flex-col")}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
         <div className="flex items-center gap-2"><span className="size-2 rounded-full bg-emerald-400"/><GripLabel>Preview</GripLabel>{dirty && editable ? <span className="text-[11px] text-amber-200">Run to apply edits</span> : null}</div>
         <div className="flex flex-wrap gap-1.5">
           <button type="button" className={cn(control, !mobile && activeControl)} title="Desktop viewport" aria-label="Desktop viewport" aria-pressed={!mobile} onClick={() => setMobile(false)}><Monitor size={15}/></button>
@@ -377,12 +400,12 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
           <button type="button" className={control} onClick={() => void run(workspace, light)} disabled={running && runningKey === sourceKey} title="Run or reset preview"><RefreshCw size={14}/> {running ? "Running…" : "Run"}</button>
         </div>
       </div>
-      <div className="flex justify-center bg-white/[0.015] p-3 sm:p-4">
-        <div className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#101010]" style={{maxWidth: mobile ? 390 : "100%"}}>
+      <div className={cn("flex justify-center bg-white/[0.015] p-3 sm:p-4",expanded&&"min-h-0 flex-1")}>
+        <div className={cn("w-full overflow-hidden rounded-xl border border-white/10 bg-[#101010]",expanded&&"flex min-h-0 flex-col")} style={{maxWidth: mobile ? 390 : "100%"}}>
           {runtimeState?.error ? <p role="alert" className="p-5 text-sm text-rose-200">{runtimeState.error}</p> : runtimeState?.document ?
-            <iframe key={runtimeState.key} title="Code lab preview" srcDoc={runtimeState.document} sandbox="allow-scripts" referrerPolicy="no-referrer"
-              className="block w-full border-0" style={{height, background: light ? "#f8f8f8" : "#101010"}} /> :
-            <div className="grid place-items-center text-sm text-white/55" style={{height}}>{running ? "Preparing the isolated preview…" : "Run the example to see the output."}</div>}
+            <iframe ref={iframeRef} key={runtimeState.key} title="Code lab preview" srcDoc={runtimeState.document} sandbox="allow-scripts" referrerPolicy="no-referrer"
+              className={cn("block w-full border-0",expanded&&"min-h-0 flex-1")} style={{height:expanded ? 0 : previewHeight, background: light ? "#f8f8f8" : "#101010"}} /> :
+            <div className={cn("grid place-items-center text-sm text-white/55",expanded&&"min-h-0 flex-1")} style={{height:expanded ? 0 : previewHeight}}>{running ? "Preparing the isolated preview…" : "Run the example to see the output."}</div>}
         </div>
       </div>
     </div>
@@ -390,14 +413,19 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
 
   return (
     <div ref={panelRef} data-tts-skip data-code-lab-shell className={cn("min-w-0 overflow-hidden border backdrop-blur-[16px] fullscreen:overflow-auto fullscreen:rounded-none fullscreen:bg-[#101010]", editable ? "rounded-[2rem] border-white/[0.08] bg-[#151515]/80 shadow-[0_8px_28px_rgba(0,0,0,0.35)]" : "rounded-[1.4rem] border-white/10 bg-white/[0.03]")}>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
           {dragHandle}
           <div className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.04] text-white/70"><Code size={17}/></div>
           <div><div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">Code lab</div><p className="mt-0.5 text-xs text-white/55">{workspace.files.length} {workspace.files.length === 1 ? "file" : "files"} · {languageLabel(entry.language)} · {mode ? "Preview available" : "Code only"}</p></div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {visible ? <div role="group" aria-label="Code lab layout" className="flex flex-wrap gap-1">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
+          {adjustableHeight ? <div className="relative flex h-12 w-12 shrink-0 items-center">
+            <div className="absolute left-0 z-10">
+              <CodeLabHeightControl value={fullscreenStack ? previewHeight : height} min={fullscreenStack ? 120 : MIN_PREVIEW_HEIGHT} max={fullscreenStack ? fullscreenMax : MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} onChange={fullscreenStack ? setFullscreenHeight : setHeight} onExpandedChange={setHeightOpen}/>
+            </div>
+          </div> : null}
+          {visible ? <div role="group" aria-label="Code lab layout" inert={adjustableHeight&&heightOpen} className={cn("flex flex-wrap gap-1",adjustableHeight&&heightOpen&&"invisible")}>
             <button type="button" className={cn(control, layout === "stack" && activeControl)} aria-pressed={layout === "stack"} onClick={() => setLayout("stack")}><PanelTop size={14}/> Both</button>
             <button type="button" className={cn(control, layout === "split" && activeControl)} aria-pressed={layout === "split"} onClick={() => setLayout("split")}><Columns2 size={14}/> Split</button>
             <button type="button" className={cn(control, layout === "code" && activeControl)} aria-pressed={layout === "code"} onClick={() => setLayout("code")}>Code</button>
@@ -412,7 +440,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
         </div>
       </header>
 
-      {editable ? <div className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
+      {editable ? <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/10 p-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-white/60"><span>Language</span>
           <DropdownSelect ariaLabel="File language" className="w-52 max-w-full" buttonClassName={dropdownButton} value={normalizeCodeLanguage(file.language)} options={languageOptions}
             onChange={language => changeFile({ language })} searchable searchPlaceholder="Search languages…" emptyLabel="No matching languages."/>
@@ -434,7 +462,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
         {!mode ? <p className="basis-full text-xs text-white/55">{languageLabel(entry.language)} is displayed as highlighted code; it needs an external runtime to execute.</p> : null}
       </div> : null}
 
-      <div className="border-b border-white/10 bg-black/15">
+      <div className="shrink-0 border-b border-white/10 bg-black/15">
         <div role="group" aria-label="Virtual files" className="flex gap-1 overflow-x-auto p-2">
           <button type="button" aria-expanded={explore} className={cn(control, "shrink-0", explore && activeControl)} onClick={() => setExplore(current => !current)}><FolderOpen size={14}/> Explorer</button>
           {workspace.files.map(item => <button type="button" key={item.path} aria-pressed={item.path === file.path}
@@ -473,25 +501,11 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       </div>
       {error ? <p role="alert" className="border-b border-white/10 bg-rose-400/8 px-4 py-2 text-xs text-rose-200">{error}</p> : null}
       {workspace.showPreview && !mode && !editable ? <p className="border-b border-white/10 px-4 py-2 text-xs text-white/60">This language is code-only in the browser.</p> : null}
-      {showOutput ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#101010] px-4 py-2.5">
-          <label className={cn(mediaControlPillClass, "h-11 min-w-0 max-w-[28rem] flex-[1_1_17rem] px-3.5 sm:h-12 sm:px-4")}>
-            <span className="shrink-0 select-none text-xs font-medium tracking-tight text-white/70 sm:text-[0.8125rem]">Height</span>
-            <input aria-label="Preview height" aria-valuetext={`${height} pixels`} type="range"
-              min={MIN_PREVIEW_HEIGHT} max={MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} value={height}
-              onChange={event => setHeight(Number(event.target.value))}
-              data-cursor-hide="true"
-              className="code-lab-height-range min-w-[3rem] flex-1 sm:min-w-[6rem]"
-              style={{ "--height-fill": `calc(${heightProgress * 100}% + ${9 - 18 * heightProgress}px)` } as CSSProperties} />
-            <span className="ml-1 w-[6ch] shrink-0 select-none whitespace-nowrap text-right text-xs font-medium tabular-nums tracking-tight text-white sm:ml-1.5 sm:text-[0.8125rem]">{height}px</span>
-          </label>
-          <span className="ml-auto shrink-0 text-[10px] tracking-wide text-white/50">Isolated browser</span>
-        </div>
-      ) : null}
-      <div className={cn("grid min-w-0", showCode && showOutput && layout === "split" && "lg:grid-cols-2")}>
+      <div ref={gridRef} className={cn("grid min-w-0", showCode && showOutput && layout === "split" && "lg:grid-cols-2",expanded && "min-h-[420px] flex-1",expanded&&linkedHeight&&"grid-rows-2 lg:grid-rows-1")}
+        style={fullscreenStack ? {gridTemplateRows:`minmax(0,${previewHeight+previewChrome}px) minmax(0,1fr)`} : undefined}>
         {layout === "stack" ? <>{output}{showCode ? editor : null}</> : <>{showCode ? editor : null}{output}</>}
       </div>
-      <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 text-[11px] text-white/48">
+      <div className="flex shrink-0 items-center justify-between border-t border-white/10 px-4 py-2 text-[11px] text-white/48">
         <span>{displayLineCount} lines · {languageLabel(file.language)}</span>
         <span>{mode ? "Sandboxed · External resources blocked" : "Syntax-highlighted code"}</span>
       </div>
