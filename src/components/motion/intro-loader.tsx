@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 type IntroLoaderProps = {
   name?: string;
   onComplete: () => void;
-  preloadImages?: string[];
 };
 
 const LOGO_I_PATH =
@@ -16,10 +15,10 @@ const LOGO_K_PATH =
   "M69.6875 17.472V28.032H27.6395V31.488L69.6875 73.472H55.6715L24.1835 41.984V73.472H13.6875V28.032H20.6635V24.512H24.1835V20.992H20.6635V17.472H13.6875V0H24.1835V14.016H27.6395V17.472H69.6875ZM27.6395 28.032H24.1835V24.512C24.1835 26.432 22.5835 28.032 20.6635 28.032H24.1835V31.488C24.1835 30.528 24.5675 29.632 25.1435 28.992C25.7835 28.416 26.6795 28.032 27.6395 28.032ZM24.1835 20.992V17.472H20.6635C22.5835 17.472 24.1835 19.072 24.1835 20.992Z";
 
 // Timeline: content fully revealed by ~1.4s, hairline completes ~2.0s.
-// The exit is load-aware: it fires once the display font and every
-// preload image have settled, but never before EXIT_AT (so the intro
+// The exit is load-aware: it fires once the display font has settled,
+// but never before EXIT_AT (so the intro
 // composition always completes) and never after MAX_WAIT (so a stalled
-// asset can never hold the page hostage).
+// font can never hold the page hostage).
 const EXIT_AT = 2050;
 const EXIT_DURATION = 0.9;
 const EXIT_COMPLETE_DELAY = EXIT_DURATION * 1000 + 90;
@@ -84,7 +83,6 @@ function LogoDraw() {
 export function IntroLoader({
   name = "ISHANT KUMAR",
   onComplete,
-  preloadImages = [],
 }: IntroLoaderProps) {
   const [isExiting, setIsExiting] = useState(false);
   const [startTime] = useState(() => Date.now());
@@ -156,7 +154,7 @@ export function IntroLoader({
     onCompleteRef.current();
   };
 
-  // Exit driven by real readiness: fonts + preload images settled,
+  // Exit driven by display-font readiness,
   // held to a minimum dwell and a hard maximum wait.
   useEffect(() => {
     if (shouldReduceMotion) {
@@ -198,17 +196,9 @@ export function IntroLoader({
         ? document.fonts.ready
         : Promise.resolve();
 
-    const imagesReady = preloadImages.map(
-      (src) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve();
-          img.onerror = () => resolve();
-          img.src = src;
-        }),
-    );
-
-    Promise.all([fontReady, ...imagesReady]).then(requestExit);
+    // The intro draws an inline SVG and text. The social preview image
+    // is not part of the visible composition and must not gate its exit.
+    fontReady.then(requestExit);
 
     capTimerRef.current = window.setTimeout(requestExit, MAX_WAIT);
 
@@ -216,7 +206,7 @@ export function IntroLoader({
       cancelled = true;
       clearLoaderTimers();
     };
-  }, [shouldReduceMotion, preloadImages, startTime]);
+  }, [shouldReduceMotion, startTime]);
 
   return (
     <motion.div
