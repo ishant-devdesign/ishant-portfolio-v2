@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronsUpDown, Loader2, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import {headingDropdownTriggerClass,headingDropdownMenuClass,headingDropdownOptionClass} from "./dropdown-chrome";
 
 type Option = {
   label: string;
@@ -28,6 +29,7 @@ type DropdownSelectProps = {
   ariaLabel?: string;
   buttonClassName?: string;
   emptyLabel?: string;
+  appearance?: "default"|"heading";
 };
 
 function PreviewWaveform({ active }: { active: boolean }) {
@@ -125,6 +127,7 @@ export function DropdownSelect({
   ariaLabel,
   buttonClassName,
   emptyLabel = "No voices found.",
+  appearance = "default",
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -329,7 +332,7 @@ export function DropdownSelect({
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
       const preferredWidth = wideMenu ? 448 : buttonRect.width;
-      const measuredWidth = Math.max(
+      const measuredWidth = appearance==="heading" ? buttonRect.width : Math.max(
         menu.scrollWidth,
         preferredWidth,
         buttonRect.width,
@@ -385,7 +388,7 @@ export function DropdownSelect({
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onResize, true);
     };
-  }, [filteredOptions.length, open, query, wideMenu]);
+  }, [appearance,filteredOptions.length, open, query, wideMenu]);
 
   useEffect(() => {
     return () => {
@@ -426,7 +429,7 @@ export function DropdownSelect({
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className={cn("flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-sm text-white", buttonClassName)}
+        className={cn(appearance==="heading"?headingDropdownTriggerClass:"flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-sm text-white", buttonClassName)}
       >
         <span className={!value && placeholder ? "text-white/42" : "truncate"}>
           {current?.label ?? placeholder ?? value}
@@ -465,12 +468,13 @@ export function DropdownSelect({
                       : undefined,
                   }}
                   className={cn(
-                    "z-[320] mt-2 overflow-hidden rounded-[1.2rem] border border-white/10 bg-[#0b0b0b]/96 backdrop-blur-xl shadow-[0_18px_48px_rgba(0,0,0,0.42)]",
+                    "z-[320] mt-2",
+                    appearance==="heading"?headingDropdownMenuClass:"overflow-hidden rounded-[1.2rem] border border-white/10 bg-[#0b0b0b]/96 backdrop-blur-xl shadow-[0_18px_48px_rgba(0,0,0,0.42)]",
                     menuClassName,
                   )}
                 >
                   {enableSearch ? (
-                    <div className="sticky top-0 z-[1] border-b border-white/8 bg-[#0b0b0b]/96 p-2 backdrop-blur-xl">
+                    <div className={cn("sticky top-0 z-[1] border-b border-white/8 p-2 backdrop-blur-xl",appearance==="heading"?"bg-[#181818]":"bg-[#0b0b0b]/96")}>
                       <label className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-white/76">
                         <Search className="size-4 shrink-0 text-white/38" />
                         <input
@@ -525,10 +529,10 @@ export function DropdownSelect({
                             }}
                             onMouseEnter={() => setHighlightedIndex(index)}
                             className={cn(
-                              "flex w-full items-center gap-2 rounded-[1rem] border px-2 py-2 text-left transition-colors",
+                              appearance==="heading"?cn(headingDropdownOptionClass,"gap-2"): "flex w-full items-center gap-2 rounded-[1rem] border px-2 py-2 text-left transition-colors",
                               highlighted
-                                ? "border-white/12 bg-white/[0.08] text-white"
-                                : "border-transparent text-white/72 hover:border-white/8 hover:bg-white/[0.04] hover:text-white",
+                                ? (appearance==="heading"?"bg-white/10 text-white":"border-white/12 bg-white/[0.08] text-white")
+                                : (appearance==="heading"?"text-white/70 hover:bg-white/[0.04] hover:text-white":"border-transparent text-white/72 hover:border-white/8 hover:bg-white/[0.04] hover:text-white"),
                             )}
                           >
                             <div

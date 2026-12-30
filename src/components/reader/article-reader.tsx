@@ -21,15 +21,7 @@ import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/** Glass pill chrome shared with the custom video player */
-const pillClass = cn(
-  "relative flex items-center",
-  "rounded-full border border-white/10",
-  "bg-black/55 text-white",
-  "shadow-[0_8px_28px_rgba(0,0,0,0.4)]",
-  "backdrop-blur-xl backdrop-saturate-150",
-  "transition-colors",
-);
+import { readerPillClass as pillClass } from "./reader-chrome";
 
 const VOICE_PREVIEW_TEXT =
   "Good design makes complex products feel clear, calm, and easy to use.";

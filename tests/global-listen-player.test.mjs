@@ -18,9 +18,9 @@ test("shared reader fetches only on play and preserves playback across routes",a
  import {usePathname} from "next/navigation";
  function Detail({href}) {
   const ref=useRef(null);
-  return <main ref={ref} data-detail-ready={href}><h1 data-tts-read>{href==="/blogs/a"?"First article":"Second article"}</h1><p data-tts-read>{href==="/blogs/a"?"First full paragraph.":"Second full paragraph."}</p><ArticleReader containerRef={ref} href={href} title={href==="/blogs/a"?"First article":"Second article"} estimatedMinutes={1}/><section data-tts-read-root><p>Body text.</p></section></main>
+  return <main ref={ref} data-detail-ready={href}><h1 data-tts-read>{href==="/blogs/a"?"First article":"Second article"}</h1><p data-tts-read>{href==="/blogs/a"?"First full paragraph. This is a second sentence with a few additional words that should appear only when speech reaches it.":"Second full paragraph."}</p><ArticleReader containerRef={ref} href={href} title={href==="/blogs/a"?"First article":"Second article"} estimatedMinutes={1}/><section data-tts-read-root><p>Body text.</p></section></main>
  }
- function App(){const path=usePathname();return <ReaderProvider><nav><button onClick={()=>window.go("/")}>Home</button><button onClick={()=>window.go("/blogs/a")}>First</button><button onClick={()=>window.go("/blogs/b")}>Second</button></nav>{path==="/"?<div className="mx-auto w-[350px]"><ListenCard href="/blogs/a" title="First article"><a href="/blogs/a" className="block h-60 rounded-xl border">First article</a></ListenCard></div>:<Detail href={path}/>}<PersistentReaderDock/></ReaderProvider>}
+ function App(){const path=usePathname();return <ReaderProvider><nav><button onClick={()=>window.go("/")}>Home</button><button onClick={()=>window.go("/blogs/a")}>First</button><button onClick={()=>window.go("/blogs/b")}>Second</button></nav>{path==="/"?<div className="mx-auto w-full max-w-[350px]"><ListenCard href="/blogs/a" title="First article"><a href="/blogs/a" className="block h-60 rounded-xl border">First article</a></ListenCard></div>:<Detail href={path}/>}<PersistentReaderDock/></ReaderProvider>}
  createRoot(document.getElementById("root")).render(<App/>)
  `,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,format:"iife",jsx:"automatic",
  plugins:[{name:"router",setup(p){
@@ -32,7 +32,7 @@ test("shared reader fetches only on play and preserves playback across routes",a
  export function usePathname(){return useSyncExternalStore(subscribe,()=>location.pathname)}
  `}));
  p.onResolve({filter:/\/lib\/reader\/kokoro$|^@\/lib\/reader\/kokoro$/},a=>({path:a.path,namespace:"kokoro"}));
- p.onLoad({filter:/.*/,namespace:"kokoro"},()=>({contents:'export const KOKORO_VOICES=[{id:"test-ai",label:"Test AI"}];export function cancelKokoroLoad(){};export async function getKokoro(){throw Error("Not used")};export async function synthesizeSpeech(){throw Error("Not used")}',loader:"js"}));
+ p.onLoad({filter:/.*/,namespace:"kokoro"},()=>({contents:'export const KOKORO_VOICES=[{id:"test-ai",label:"Test AI"}];export function cancelKokoroLoad(){};export async function getKokoro(){return {device:"mock",dtype:"mock"}};export async function synthesizeSpeech(){return new ArrayBuffer(128)}',loader:"js"}));
  }}]});
  const file=resolve("src/app/globals.css");
  const css=(await postcss([tailwindcss({base:process.cwd()})]).process(await readFile(file,"utf8"),{from:file})).css;
@@ -43,6 +43,14 @@ test("shared reader fetches only on play and preserves playback across routes",a
     window.spoken=[];window.cancelled=0;
     Object.defineProperty(window,"speechSynthesis",{value:{getVoices:()=>[],addEventListener(){},removeEventListener(){},speak(u){window.spoken.push(u.text);window.currentUtterance=u},cancel(){window.cancelled++}}});
     window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}};
+    window.__audioTime=0;
+    window.AudioContext=class {
+      state="running";get currentTime(){return window.__audioTime}
+      destination={};createGain(){return {gain:{value:1},connect(){}}}
+      async decodeAudioData(){return {duration:10}}
+      createBufferSource(){return {playbackRate:{value:1,setTargetAtTime(value){this.value=value}},connect(){},disconnect(){},start(){window.__activeSource=this},stop(){}}}
+      async resume(){} async close(){}
+    };
   });
   let fetches=0;
   const origin="https://listen.test";
@@ -52,21 +60,48 @@ test("shared reader fetches only on play and preserves playback across routes",a
    if(url===origin+"/app.css")return route.fulfill({contentType:"text/css",body:css});
    if(url===origin+"/blogs/a"&&route.request().resourceType()==="fetch"){
     fetches++;
-    return route.fulfill({contentType:"text/html",body:'<!doctype html><main data-detail-ready="/blogs/a"><h1 data-tts-read>First article</h1><p data-tts-read>First full paragraph.</p><section data-tts-read-root><p>Body text.</p><button data-tts-skip>Skip this.</button></section></main><script>window.bad=true</script>'});
+    return route.fulfill({contentType:"text/html",body:'<!doctype html><main data-detail-ready="/blogs/a"><h1 data-tts-read>First article</h1><p data-tts-read>First full paragraph. This is a second sentence with a few additional words that should appear only when speech reaches it.</p><section data-tts-read-root><p>Body text.</p><button data-tts-skip>Skip this.</button></section></main><script>window.bad=true</script>'});
    }
    if(url===origin+"/")return route.fulfill({contentType:"text/html",body:'<!doctype html><link href="/app.css" rel="stylesheet"><div id="root"></div><script src="/app.js"></script>'});
    return route.abort();
   });
   await page.goto(origin+"/");const card=page.getByRole("link",{name:"First article",exact:true});
-  await card.hover();await page.locator("[data-listen-menu]").waitFor();assert.equal(fetches,0);assert.deepEqual(await page.evaluate(()=>window.spoken),[]);
+  await card.hover();await page.waitForTimeout(300);assert.equal(await page.locator("[data-listen-menu]").count(),0,"hover does not open Listen");
+  const trigger=page.getByRole("button",{name:"Listen to First article"});
+  const [cardBox,triggerBox]=await Promise.all([card.boundingBox(),trigger.boundingBox()]);
+  assert.ok(triggerBox.x+triggerBox.width<=cardBox.x+cardBox.width+1&&triggerBox.y+triggerBox.height<=cardBox.y+cardBox.height+1&&triggerBox.y>cardBox.y+cardBox.height/2,"bottom-right trigger");
+  await trigger.click();const menu=page.locator("[data-listen-menu]");await menu.waitFor();
+  assert.equal(fetches,0);assert.deepEqual(await page.evaluate(()=>window.spoken),[]);
+  await menu.getByRole("button",{name:"Voice"}).click();await page.getByRole("listbox",{name:"Voice"}).waitFor();
+  assert.equal(await menu.locator("select").count(),0,"uses styled dropdown, not native select");
+  await page.getByPlaceholder("Search voices…").fill("Auto");
+  await page.getByRole("option",{name:/Auto/}).click();assert.equal(await menu.count(),1,"selecting a portaled option keeps parent menu open");
   await page.getByRole("button",{name:"Start listening"}).click();
   const dock=page.locator("[data-persistent-reader]");await dock.waitFor();
   await page.waitForFunction(()=>window.spoken.length===1);
   assert.equal(fetches,1);assert.equal(await page.evaluate(()=>window.bad),undefined);
   assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First article");
+  await dock.getByRole("link",{name:/click to return to source/i}).hover();
+  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("[data-reader-transcript] [role=tooltip]")).opacity)>0.9);
+  assert.equal(await dock.getByRole("tooltip").innerText(),"Click to return to source");
+  await dock.getByRole("button",{name:"Collapse transcript"}).click();
+  assert.equal(await page.locator("[data-reader-caption]").count(),0,"caption independently collapsed");
+  await dock.getByRole("button",{name:"Expand transcript"}).click();
+  await page.locator("[data-reader-caption]").waitFor();
+  const beforeMinimize=await page.evaluate(()=>({spoken:window.spoken.length,cancelled:window.cancelled}));
+  await dock.getByRole("button",{name:"Minimize audio player"}).click();
+  const mini=page.getByRole("button",{name:"Expand audio player"});await mini.waitFor();
+  assert.equal(await dock.count(),0,"full dock replaced by compact button");
+  assert.deepEqual(await page.evaluate(()=>({spoken:window.spoken.length,cancelled:window.cancelled})),beforeMinimize,"minimizing does not interrupt speech");
+  await mini.click();await dock.waitFor();
   await page.evaluate(()=>window.currentUtterance.onend());
   await page.waitForFunction(()=>window.spoken.length===2);
   assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First full paragraph.");
+  const track=page.locator("[data-reader-timeline-fill]");
+  assert.ok((await track.evaluate(el=>parseFloat(getComputedStyle(el).borderTopLeftRadius)))>0,"timeline fill has round corners");
+  await page.evaluate(()=>window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("second")}));
+  await page.waitForFunction(()=>document.querySelector("[data-reader-caption] mark")?.textContent==="second");
+  assert.ok((await page.locator("[data-reader-caption]").innerText()).startsWith("This is a second sentence"),"caption advances to next spoken line");
   const spoken=await page.evaluate(()=>window.spoken.length);
   const canceledBeforeNavigation=await page.evaluate(()=>window.cancelled);
   await page.getByRole("button",{name:"First",exact:true}).click();
@@ -77,8 +112,50 @@ test("shared reader fetches only on play and preserves playback across routes",a
   await dock.getByRole("button",{name:"Pause reading"}).click();
   await dock.getByRole("button",{name:"Resume reading"}).click();
   await page.waitForFunction(n=>window.spoken.length===n+1,spoken);
-  assert.equal(await page.evaluate(()=>window.spoken.at(-1)),"First full paragraph.");
+  assert.ok((await page.evaluate(()=>window.spoken.at(-1))).startsWith("second sentence"));
   await page.getByRole("button",{name:"Stop and close reader"}).click();await dock.waitFor({state:"detached"});
   assert.equal(fetches,1);
+
+  // Deterministic AI playback clock: caption and word highlight advance even
+  // though real Kokoro audio has no native word boundary events.
+  await page.getByRole("button",{name:"Home",exact:true}).click();
+  await trigger.waitFor();await trigger.click();
+  await menu.getByRole("button",{name:"Voice"}).click();
+  await page.getByPlaceholder("Search voices…").fill("Test AI");
+  await page.getByRole("option",{name:/Test AI/}).click();
+  await menu.getByRole("button",{name:"Start listening"}).click();
+  await page.waitForFunction(()=>window.__activeSource&&document.querySelector("[data-reader-caption]")?.textContent==="First article");
+  await page.evaluate(()=>{window.__audioTime=10;window.__activeSource.onended();});
+  await page.waitForFunction(()=>document.querySelector("[data-reader-caption]")?.textContent==="First full paragraph.");
+  await page.waitForTimeout(200);
+  await page.evaluate(()=>{window.__audioTime=17;});
+  await page.waitForFunction(()=>document.querySelector("[data-reader-caption] mark")?.textContent!=="First"&&document.querySelector("[data-reader-caption]")?.textContent?.includes("second sentence"));
+  await page.getByRole("button",{name:"First",exact:true}).click();
+  await page.waitForURL(origin+"/blogs/a");
+  await page.waitForFunction(()=>CSS.highlights?.has("tts-word")&&!CSS.highlights?.has("tts-segment"));
+  assert.equal(await page.locator("[data-reader-transcript]").count(),0);
+  await page.getByRole("button",{name:"Stop and close reader"}).click();await dock.waitFor({state:"detached"});
+
+  // The small card and card-menu fit mobile, and the glass-pill timeline
+  // stays within the dock even on a narrow viewport.
+  await page.setViewportSize({width:390,height:844});
+  await page.getByRole("button",{name:"Home",exact:true}).click();await trigger.waitFor();await trigger.click();
+  const bounds=await menu.boundingBox();
+  assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=390&&bounds.y>=0&&bounds.y+bounds.height<=844);
+  await menu.getByRole("button",{name:"Voice"}).click();
+  const voiceList=page.locator(".listen-card-dropdown");
+  await voiceList.waitFor();await page.waitForTimeout(300);
+  const voiceBox=await voiceList.boundingBox();
+  assert.ok(voiceBox&&voiceBox.x>=0&&voiceBox.x+voiceBox.width<=390&&voiceBox.y>=0&&voiceBox.y+voiceBox.height<=844,"dropdown stays inside mobile viewport");
+  if(process.env.LISTEN_SCREENSHOTS)await page.screenshot({path:process.env.LISTEN_SCREENSHOTS+"/mobile-voice.png"});
+  await page.getByRole("option",{name:/Auto/}).click();await menu.getByRole("button",{name:"Start listening"}).click();
+  await dock.waitFor();
+  const dockBox=await dock.boundingBox(),timelineBox=await page.locator("[data-reader-timeline]").boundingBox(),stopBox=await dock.getByRole("button",{name:"Stop and close reader"}).boundingBox();
+  assert.ok(dockBox&&timelineBox&&stopBox&&stopBox.x+stopBox.width<=390&&timelineBox.width>=32,"controls fit on mobile");
+  if(process.env.LISTEN_SCREENSHOTS)await page.screenshot({path:process.env.LISTEN_SCREENSHOTS+"/mobile-dock.png"});
+  await dock.getByRole("button",{name:"Minimize audio player"}).click();await mini.waitFor();
+  const miniBox=await mini.boundingBox();assert.ok(miniBox&&miniBox.x<30&&miniBox.y>780,"mobile player sits in lower-left");
+  await mini.click();await dock.waitFor();
+  await dock.getByRole("button",{name:"Stop and close reader"}).click();
  }finally{await browser.close()}
 });

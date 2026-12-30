@@ -264,3 +264,24 @@ export function buildReadingModel(container: HTMLElement): ReadingModel {
 
   return { segments, totalWords };
 }
+
+export type ReaderCaption={text:string;wordStart:number;wordEnd:number};
+
+/** Short caption from the active word, preserving sentence punctuation.
+ * Browser speech supplies real word boundaries; AI playback supplies an estimate. */
+export function getReaderCaption(segment:Pick<ReadSegment,"text"|"words"|"sentences">,wordIndex:number,maxWords=12):ReaderCaption|null{
+  if(!segment.words.length)return null;
+  const index=Math.max(0,Math.min(segment.words.length-1,wordIndex));
+  const sentence=segment.sentences.find(item=>index>=item.startWord&&index<=item.endWord)??{startWord:0,endWord:segment.words.length-1};
+  const first=sentence.startWord+Math.floor((index-sentence.startWord)/maxWords)*maxWords;
+  const last=Math.min(sentence.endWord,first+maxWords-1);
+  const rawStart=first===0?0:segment.words[first].start;
+  const rawEnd=segment.words[last+1]?.start??segment.text.length;
+  const raw=segment.text.slice(rawStart,rawEnd);
+  const leading=raw.length-raw.trimStart().length;
+  return{
+    text:raw.trim(),
+    wordStart:Math.max(0,segment.words[index].start-rawStart-leading),
+    wordEnd:Math.max(0,segment.words[index].end-rawStart-leading),
+  };
+}
