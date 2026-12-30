@@ -41,7 +41,6 @@ export function StructuredData({
   const absolute = (u: string) => (u.startsWith("http") ? u : `${baseUrl}${u}`);
   const fullUrl = absolute(url);
 
-  const siteName = "Ishant Kumar";
   const websiteRef = { "@id": `${baseUrl}#website` };
 
   let structuredData: Record<string, unknown>;
@@ -117,22 +116,14 @@ export function StructuredData({
       ...(image && { image: image }),
       ...(datePublished && { datePublished: datePublished }),
       ...(dateModified && { dateModified: dateModified }),
-      author: personId
-        ? { "@id": personId }
-        : {
-            "@type": "Person",
-            name: authorName,
-            url: baseUrl,
-          },
+      author: {
+        "@type": "Person",
+        "@id": personId ?? `${baseUrl}#person`,
+        name: authorName,
+        url: baseUrl,
+      },
       publisher: {
-        "@type": "Organization",
-        name: siteName,
-        logo: {
-          "@type": "ImageObject",
-          url: `${baseUrl}/og-image.png`,
-          width: 1200,
-          height: 630,
-        },
+        "@id": personId ?? `${baseUrl}#person`,
       },
       ...(tags && tags.length > 0 && { keywords: tags.join(", ") }),
     };

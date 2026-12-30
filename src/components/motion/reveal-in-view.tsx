@@ -42,6 +42,7 @@ export function RevealInView({
 
   return (
     <motion.div
+      data-reveal-in-view
       ref={ref}
       className={cn(className)}
       initial={{

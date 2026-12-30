@@ -15,6 +15,8 @@ import { SideNavRail } from "@/components/nav/side-nav-rail";
 import { HeroMediaPreview } from "@/components/ui/hero-media-preview";
 import { NextEntryCard } from "@/components/content/next-entry-card";
 import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
+import { BlogRelatedReading } from "@/components/content/blog-related-reading";
+import type { RelatedBlog } from "@/lib/blog-related-reading";
 import { MetaTile } from "@/components/content/meta-tile";
 import { ArticleAITools } from "@/components/content/article-ai-bar";
 import { ArticleReader } from "@/components/reader/article-reader";
@@ -43,6 +45,7 @@ function toSectionId(value: string) {
 type BlogDetailProps = {
   blog: Blog;
   nextBlog: Pick<Blog, "slug" | "title" | "heroImage" | "publishedLabel"> | null;
+  relatedBlogs?: RelatedBlog[];
   tagSuggestions: string[];
   isNew?: boolean;
 };
@@ -58,6 +61,7 @@ export function BlogDetailShell(props: BlogDetailProps) {
 function BlogDetailEditor({
   blog: initialBlog,
   nextBlog,
+  relatedBlogs = [],
   tagSuggestions,
   isNew = false,
   editorUserId,
@@ -171,8 +175,12 @@ function BlogDetailEditor({
         data-detail-layout
         tabIndex={-1}
         data-detail-ready={!isEditing && !isNew && blog.status === "published" ? `/blogs/${blog.slug}` : undefined}
+        data-blog-reveal-fallback
         className="mx-auto w-full max-w-[1100px] px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40"
       >
+        <noscript>
+          <style>{`[data-blog-reveal-fallback] [data-reveal-in-view] { opacity: 1 !important; filter: none !important; transform: none !important; }`}</style>
+        </noscript>
         {isEditing ? (
           <section className="mb-6 rounded-[1.6rem] border border-white/10 bg-white/[0.03] p-4 text-sm text-white/72 mt-24">
             <div className="flex flex-col items-start justify-between gap-3">
@@ -293,9 +301,15 @@ function BlogDetailEditor({
                       }
                     />
                   ) : (
-                    <p className="text-sm leading-6 text-white/80">
-                      {blog.publishedLabel || "—"}
-                    </p>
+                    blog.publishedAtIso ? (
+                      <time dateTime={blog.publishedAtIso.slice(0, 10)} className="block text-sm leading-6 text-white/80">
+                        {blog.publishedLabel || "—"}
+                      </time>
+                    ) : (
+                      <p className="text-sm leading-6 text-white/80">
+                        {blog.publishedLabel || "—"}
+                      </p>
+                    )
                   )}
                 </MetaTile>
                 <MetaTile icon={Clock} label="Reading time">
@@ -409,6 +423,18 @@ function BlogDetailEditor({
             </div>
           )}
         </section>
+
+        {!isEditing && !isNew && blog.status === "published" ? (
+          <>
+            <footer className="border-t border-white/8 py-5 text-sm leading-6 text-white/55">
+              Published by{" "}
+              <Link href="/" className="text-white/85 underline decoration-white/25 underline-offset-4 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/75">
+                Ishant Kumar
+              </Link>
+            </footer>
+            <BlogRelatedReading articles={relatedBlogs} />
+          </>
+        ) : null}
 
         {nextBlog ? (
           <div className="mt-10 ml-auto max-w-4xl">
