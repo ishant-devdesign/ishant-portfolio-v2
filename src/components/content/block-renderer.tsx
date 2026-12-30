@@ -681,6 +681,8 @@ export function BlockRenderer({ blocks }: { blocks: ContentBlock[] }) {
                 language={language}
                 code={code}
                 showPreview={showPreview}
+                files={block.data?.files}
+                entry={block.data?.entry}
               />
             );
           }

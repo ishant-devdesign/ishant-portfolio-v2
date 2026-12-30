@@ -11,8 +11,6 @@ import {
   PlusCircle,
   Copy,
   GripVertical,
-  Eye,
-  EyeOff,
   Image,
   Video,
   Link,
@@ -70,10 +68,7 @@ import type { CalloutVariant } from "@/components/content/callout-block";
 import { createBlock } from "@/lib/editor";
 import { AutoGrowTextarea } from "@/components/admin/auto-grow-textarea";
 import { MediaAssetField } from "@/components/editor/media-asset-field";
-import {
-  buildCodePreviewDocument,
-  normalizeCodeLanguage,
-} from "@/components/content/code-block";
+import { CodeLab } from "@/components/content/code-block";
 
 type BlockEditorProps = {
   blocks: ContentBlock[];
@@ -96,39 +91,6 @@ const calloutVariantDots: Record<CalloutVariant, string> = {
   warning: "bg-rose-300",
   success: "bg-emerald-300",
 };
-
-const codeLanguageOptions = [
-  { label: "JavaScript", value: "javascript" },
-  { label: "TypeScript", value: "typescript" },
-  { label: "JSX / TSX", value: "jsx" },
-  { label: "HTML", value: "html" },
-  { label: "CSS", value: "css" },
-  { label: "SCSS", value: "scss" },
-  { label: "JSON", value: "json" },
-  { label: "Markdown", value: "markdown" },
-  { label: "YAML", value: "yaml" },
-  { label: "XML", value: "xml" },
-  { label: "Bash / Shell", value: "bash" },
-  { label: "Python", value: "python" },
-  { label: "Java", value: "java" },
-  { label: "C", value: "c" },
-  { label: "C++", value: "cpp" },
-  { label: "C#", value: "csharp" },
-  { label: "Go", value: "go" },
-  { label: "Rust", value: "rust" },
-  { label: "PHP", value: "php" },
-  { label: "Ruby", value: "ruby" },
-  { label: "Swift", value: "swift" },
-  { label: "Kotlin", value: "kotlin" },
-  { label: "SQL", value: "sql" },
-] as const;
-
-function getLanguageLabel(value: string) {
-  return (
-    codeLanguageOptions.find((opt) => opt.value === value)?.label ??
-    "JavaScript"
-  );
-}
 
 function ensureStringArray(value: unknown) {
   return Array.isArray(value) ? value.map((item) => String(item)) : [];
@@ -474,8 +436,6 @@ function BlockEditorContent({
   dragHandle,
   openHeadingMenu,
   setOpenHeadingMenu,
-  openCodeLangMenu,
-  setCodeLangMenu,
   isRoot = true,
 }: {
   block: ContentBlock;
@@ -488,8 +448,6 @@ function BlockEditorContent({
   dragHandle?: ReactNode;
   openHeadingMenu: string | null;
   setOpenHeadingMenu: Dispatch<SetStateAction<string | null>>;
-  openCodeLangMenu: string | null;
-  setCodeLangMenu: Dispatch<SetStateAction<string | null>>;
   isRoot?: boolean;
 }) {
   const updateBlockHandler = (
@@ -514,42 +472,17 @@ function BlockEditorContent({
   const headingButtonRef = useRef<HTMLButtonElement>(null);
   const headingMenuRef = useRef<HTMLDivElement>(null);
 
-  const codeLanguage = String(block.data?.language ?? "javascript");
-  const showPreview = Boolean(block.data?.showPreview ?? false);
-  const codeValue = String(block.data?.code ?? "");
-  const normalizedCodeLanguage = normalizeCodeLanguage(codeLanguage);
-  const codePreviewDocument = buildCodePreviewDocument(
-    codeValue,
-    normalizedCodeLanguage,
-  );
-  const canPreviewCode = Boolean(codePreviewDocument);
-  const showCodePreview = showPreview && canPreviewCode;
-
-  const [showAdminCodePanel, setShowAdminCodePanel] = useState(true);
-  const [codeLangHighlightedIndex, setCodeLangHighlightedIndex] = useState(0);
-  const codeLangButtonRef = useRef<HTMLButtonElement>(null);
-  const codeLangMenuRef = useRef<HTMLDivElement>(null);
-
   const headingTypeAheadTimeoutRef = useRef<number | null>(null);
-  const codeLangTypeAheadTimeoutRef = useRef<number | null>(null);
 
   const headingCoords = usePortalPosition(
     openHeadingMenu === block.id,
     headingButtonRef,
   );
 
-  const codeLangCoords = usePortalPosition(
-    openCodeLangMenu === block.id,
-    codeLangButtonRef,
-  );
-
   useEffect(() => {
     return () => {
       if (headingTypeAheadTimeoutRef.current) {
         clearTimeout(headingTypeAheadTimeoutRef.current);
-      }
-      if (codeLangTypeAheadTimeoutRef.current) {
-        clearTimeout(codeLangTypeAheadTimeoutRef.current);
       }
     };
   }, []);
@@ -631,89 +564,6 @@ function BlockEditorContent({
     headingHighlightedIndex,
     availableHeadingOptions,
     isRoot,
-  ]);
-
-  // Keyboard handling for code language dropdown
-  useEffect(() => {
-    function handleCodeLangKeyDown(event: KeyboardEvent) {
-      if (openCodeLangMenu !== block.id) return;
-
-      if (event.key === "Escape") {
-        setCodeLangMenu(null);
-        codeLangButtonRef.current?.focus();
-      } else if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setCodeLangHighlightedIndex((current) =>
-          current < codeLanguageOptions.length - 1 ? current + 1 : 0,
-        );
-      } else if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setCodeLangHighlightedIndex((current) =>
-          current > 0 ? current - 1 : codeLanguageOptions.length - 1,
-        );
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        if (codeLanguageOptions[codeLangHighlightedIndex]) {
-          const opt = codeLanguageOptions[codeLangHighlightedIndex];
-          updateBlockHandler(block.id, (current) => ({
-            ...current,
-            data: { ...current.data, language: opt.value },
-          }));
-          setCodeLangMenu(null);
-          codeLangButtonRef.current?.focus();
-        }
-      } else if (
-        event.key.length === 1 &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey
-      ) {
-        const char = event.key.toLowerCase();
-        if (codeLangTypeAheadTimeoutRef.current) {
-          clearTimeout(codeLangTypeAheadTimeoutRef.current);
-        }
-        const nextMatch = codeLanguageOptions.findIndex((opt, idx) => {
-          if (idx > codeLangHighlightedIndex) {
-            return (
-              opt.label.toLowerCase().startsWith(char) ||
-              opt.value.toLowerCase().startsWith(char)
-            );
-          }
-          return false;
-        });
-
-        const firstMatch =
-          nextMatch === -1
-            ? codeLanguageOptions.findIndex(
-                (opt) =>
-                  opt.label.toLowerCase().startsWith(char) ||
-                  opt.value.toLowerCase().startsWith(char),
-              )
-            : nextMatch;
-
-        if (firstMatch !== -1) {
-          setCodeLangHighlightedIndex(firstMatch);
-        }
-
-        codeLangTypeAheadTimeoutRef.current = window.setTimeout(() => {
-          codeLangTypeAheadTimeoutRef.current = null;
-        }, 1000);
-      }
-    }
-
-    if (openCodeLangMenu === block.id) {
-      document.addEventListener("keydown", handleCodeLangKeyDown);
-      requestAnimationFrame(() => {
-        codeLangMenuRef.current?.focus();
-      });
-      return () =>
-        document.removeEventListener("keydown", handleCodeLangKeyDown);
-    }
-  }, [
-    openCodeLangMenu,
-    block.id,
-    codeLangHighlightedIndex,
-    codeLanguageOptions.length,
   ]);
 
   const listStyle = String(block.data?.style ?? "unordered");
@@ -1419,220 +1269,9 @@ function BlockEditorContent({
         ) : null}
 
         {block.type === "code" ? (
-          <div className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative w-full min-w-0 sm:w-56">
-                  <button
-                    ref={codeLangButtonRef}
-                    type="button"
-                    onClick={() => {
-                      setCodeLangMenu((current) =>
-                        current === block.id ? null : block.id,
-                      );
-                      setCodeLangHighlightedIndex(
-                        codeLanguageOptions.findIndex(
-                          (opt) => opt.value === codeLanguage,
-                        ) || 0,
-                      );
-                    }}
-                    className="h-11 flex w-full items-center justify-between gap-2 rounded-full bg-white/[0.06] hover:bg-white/[0.1] px-4 text-xs font-semibold text-white transition-all select-none"
-                  >
-                    <span className="truncate">
-                      {getLanguageLabel(codeLanguage)}
-                    </span>
-                    <ChevronsUpDown className="size-3.5 shrink-0 text-white/50" />
-                  </button>
-
-                  {/* Portaled Code Language Menu */}
-                  {typeof document !== "undefined" &&
-                    createPortal(
-                      <AnimatePresence>
-                        {openCodeLangMenu === block.id && codeLangCoords ? (
-                          <motion.div
-                            ref={codeLangMenuRef}
-                            onClick={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                            }}
-                            initial={{
-                              opacity: 0,
-                              y: 6,
-                              scale: 0.96,
-                              filter: "blur(8px)",
-                            }}
-                            animate={{
-                              opacity: 1,
-                              y: 0,
-                              scale: 1,
-                              filter: "blur(0px)",
-                            }}
-                            exit={{
-                              opacity: 0,
-                              y: 6,
-                              scale: 0.96,
-                              filter: "blur(8px)",
-                            }}
-                            transition={{
-                              duration: 0.18,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            className="fixed z-[9999] pointer-events-auto max-h-[18rem] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#181818] p-1.5 backdrop-blur-[20px] shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
-                            style={{
-                              top: codeLangCoords.top,
-                              left: codeLangCoords.left,
-                              width: Math.max(codeLangCoords.width, 180),
-                            }}
-                            role="listbox"
-                            tabIndex={-1}
-                          >
-                            {codeLanguageOptions.map((opt, index) => (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                role="option"
-                                aria-selected={
-                                  codeLangHighlightedIndex === index
-                                }
-                                tabIndex={-1}
-                                onMouseEnter={() =>
-                                  setCodeLangHighlightedIndex(index)
-                                }
-                                onMouseDown={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                }}
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  updateBlockHandler(block.id, (current) => ({
-                                    ...current,
-                                    data: {
-                                      ...current.data,
-                                      language: opt.value,
-                                    },
-                                  }));
-                                  setCodeLangMenu(null);
-                                }}
-                                className={cn(
-                                  "flex w-full min-w-0 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors select-none",
-                                  codeLangHighlightedIndex === index
-                                    ? "bg-white/10 text-white"
-                                    : "text-white/70 hover:bg-white/[0.04] hover:text-white",
-                                )}
-                              >
-                                <span className="truncate">{opt.label}</span>
-                              </button>
-                            ))}
-                          </motion.div>
-                        ) : null}
-                      </AnimatePresence>,
-                      document.body,
-                    )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateBlockHandler(block.id, (current) => ({
-                      ...current,
-                      data: { ...current.data, showPreview: !showPreview },
-                    }))
-                  }
-                  disabled={!showPreview && !canPreviewCode}
-                  className={cn(
-                    "h-11 inline-flex items-center justify-center gap-1.5 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 select-none",
-                    showPreview
-                      ? "bg-white/15 text-white"
-                      : "bg-white/[0.04] text-white/60 hover:bg-white/[0.08] hover:text-white",
-                  )}
-                >
-                  {showPreview ? (
-                    <EyeOff className="size-3.5" />
-                  ) : (
-                    <Eye className="size-3.5" />
-                  )}
-                  <span>
-                    {showPreview ? "Preview active" : "Enable preview"}
-                  </span>
-                </button>
-              </div>
-              {showCodePreview ? (
-                <button
-                  type="button"
-                  onClick={() => setShowAdminCodePanel((current) => !current)}
-                  className="h-11 hidden md:inline-flex items-center justify-center gap-1.5 rounded-full bg-white/[0.04] px-4 text-xs font-semibold text-white/60 hover:bg-white/[0.08] hover:text-white transition-colors select-none"
-                >
-                  {showAdminCodePanel ? (
-                    <EyeOff className="size-3.5" />
-                  ) : (
-                    <Eye className="size-3.5" />
-                  )}
-                  <span>
-                    {showAdminCodePanel ? "Hide editor" : "Show editor"}
-                  </span>
-                </button>
-              ) : null}
-            </div>
-            {showPreview && !canPreviewCode ? (
-              <p className="rounded-2xl bg-amber-400/[0.08] px-4 py-2.5 text-xs text-amber-200/80">
-                Live preview is supported for HTML, CSS, and JavaScript.
-              </p>
-            ) : null}
-            {showCodePreview ? (
-              <div
-                className={
-                  showAdminCodePanel
-                    ? "grid overflow-hidden rounded-2xl bg-black/40 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
-                    : "grid overflow-hidden rounded-2xl bg-black/40"
-                }
-              >
-                {showAdminCodePanel ? (
-                  <div className="min-w-0 bg-[#0c0c0c] md:border-r md:border-white/10">
-                    <div className="px-4 py-2.5 text-[10px] uppercase font-mono tracking-wider text-white/40 border-b border-white/10">
-                      Code Editor
-                    </div>
-                    <textarea
-                      value={codeValue}
-                      onChange={(event) =>
-                        updateBlockHandler(block.id, (current) => ({
-                          ...current,
-                          data: { ...current.data, code: event.target.value },
-                        }))
-                      }
-                      className="h-[28rem] max-h-[70vh] min-h-[16rem] w-full resize-none overflow-auto bg-transparent px-4 py-3 font-mono text-xs leading-6 text-white outline-none"
-                      placeholder="// Code snippet..."
-                      spellCheck={false}
-                    />
-                  </div>
-                ) : null}
-                <div className="min-w-0 bg-white">
-                  <div className="px-4 py-2.5 text-[10px] uppercase font-mono tracking-wider text-zinc-600 bg-zinc-100 border-b border-zinc-200">
-                    Live Output
-                  </div>
-                  <iframe
-                    title="Code preview"
-                    srcDoc={codePreviewDocument ?? ""}
-                    sandbox="allow-scripts allow-modals allow-forms"
-                    className="h-[28rem] max-h-[70vh] w-full border-0 bg-white"
-                  />
-                </div>
-              </div>
-            ) : (
-              <textarea
-                value={codeValue}
-                onChange={(event) =>
-                  updateBlockHandler(block.id, (current) => ({
-                    ...current,
-                    data: { ...current.data, code: event.target.value },
-                  }))
-                }
-                className="h-[18rem] max-h-[70vh] min-h-[10rem] w-full resize-y overflow-auto rounded-2xl bg-white/[0.03] hover:bg-white/[0.05] focus:bg-white/[0.06] px-4 py-3 font-mono text-xs leading-6 text-white placeholder:text-white/25 outline-none transition-all"
-                placeholder="// Code snippet..."
-                spellCheck={false}
-              />
-            )}
-          </div>
+          <CodeLab data={block.data ?? {}} onChange={(data) =>
+            updateBlockHandler(block.id, (current) => ({ ...current, data }))
+          } />
         ) : null}
 
         {block.type === "stepper" ? (
@@ -2142,8 +1781,6 @@ function SortableBlock({
   blocks,
   openHeadingMenu,
   setOpenHeadingMenu,
-  openCodeLangMenu,
-  setCodeLangMenu,
   isRoot = true,
   insertIndex,
   openInsertMenu,
@@ -2160,8 +1797,6 @@ function SortableBlock({
   blockTypes: readonly string[];
   openHeadingMenu: string | null;
   setOpenHeadingMenu: Dispatch<SetStateAction<string | null>>;
-  openCodeLangMenu: string | null;
-  setCodeLangMenu: Dispatch<SetStateAction<string | null>>;
   isRoot?: boolean;
   insertIndex: number;
   openInsertMenu: number | null;
@@ -2249,8 +1884,6 @@ function SortableBlock({
               }
               openHeadingMenu={openHeadingMenu}
               setOpenHeadingMenu={setOpenHeadingMenu}
-              openCodeLangMenu={openCodeLangMenu}
-              setCodeLangMenu={setCodeLangMenu}
             />
           </div>
         </motion.div>
@@ -2295,8 +1928,6 @@ function SortableBlock({
               }
               openHeadingMenu={openHeadingMenu}
               setOpenHeadingMenu={setOpenHeadingMenu}
-              openCodeLangMenu={openCodeLangMenu}
-              setCodeLangMenu={setCodeLangMenu}
             />
             <InsertBlockMenu
               index={insertIndex}
@@ -2322,7 +1953,6 @@ export function BlockEditor({
   isRoot = true,
 }: BlockEditorProps) {
   const [openHeadingMenu, setOpenHeadingMenu] = useState<string | null>(null);
-  const [openCodeLangMenu, setCodeLangMenu] = useState<string | null>(null);
   const [openInsertMenu, setOpenInsertMenu] = useState<number | null>(null);
 
   const [exitingBlockIds, setExitingBlockIds] = useState<Set<string>>(
@@ -2330,7 +1960,7 @@ export function BlockEditor({
   );
 
   const blocksRef = useRef(blocks);
-  blocksRef.current = blocks;
+  useLayoutEffect(() => { blocksRef.current = blocks; }, [blocks]);
 
   const removeBlockWithAnimation = (id: string) => {
     if (exitingBlockIds.has(id)) return;
@@ -2435,8 +2065,6 @@ export function BlockEditor({
                 isRoot={root}
                 openHeadingMenu={openHeadingMenu}
                 setOpenHeadingMenu={setOpenHeadingMenu}
-                openCodeLangMenu={openCodeLangMenu}
-                setCodeLangMenu={setCodeLangMenu}
                 insertIndex={index + 1}
                 openInsertMenu={openInsertMenu}
                 setOpenInsertMenu={setOpenInsertMenu}

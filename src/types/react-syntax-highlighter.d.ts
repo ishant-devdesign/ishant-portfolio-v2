@@ -6,6 +6,10 @@ declare module "react-syntax-highlighter" {
     children: string;
     customStyle?: object;
     wrapLongLines?: boolean;
+    showLineNumbers?: boolean;
+    lineNumberStyle?: object;
+    codeTagProps?: object;
+    lineProps?: object;
   }> & {
     registerLanguage: (lang: string, importer: () => void) => void;
   };
