@@ -93,7 +93,7 @@ export function DeferredArchiveAnimation() {
   useEffect(() => {
     const node = target.current;
     if (!node) return;
-    if (!("IntersectionObserver" in window)) {
+    if (typeof IntersectionObserver === "undefined") {
       // This fallback is asynchronous to avoid synchronous effect state updates.
       const id = window.requestAnimationFrame(() => setNearby(true));
       return () => window.cancelAnimationFrame(id);
@@ -124,7 +124,6 @@ export function DeferredArchiveAnimation() {
         <picture className="absolute inset-0 block">
           <source type="image/webp" srcSet="/archive-preview/gif-1.webp" />
           {/* Preserve the original animation on browsers without WebP support. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/archive-preview/gif-1.gif"
             width={956}
