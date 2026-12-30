@@ -30,6 +30,7 @@ import { Check, Code, Copy, FileCode, FolderOpen, Monitor, Smartphone, Play, Ref
 import { CODE_LANGUAGES, readCodeWorkspace, serializeCodeWorkspace, validFilePath, languageForPath, languageLabel, defaultFileName, normalizeCodeLanguage, previewMode, codeLabDocument, MAX_CODE_FILES, MAX_FILE_CHARS, type CodeWorkspace, type CodeFile } from "@/lib/code-lab";
 import { cn } from "@/lib/utils";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { mediaControlPillClass } from "@/components/ui/media-control-styles";
 import { codeFormatParser, formatCode, formatCodeOnEnter } from "@/lib/code-format";
 
 SyntaxHighlighter.registerLanguage("jsx", jsx);
@@ -91,6 +92,7 @@ type Layout = "stack" | "split" | "code" | "preview";
 const MIN_PREVIEW_HEIGHT = 160;
 const MAX_PREVIEW_HEIGHT = 700;
 const PREVIEW_HEIGHT_STEP = 20;
+const DEFAULT_EDITOR_HEIGHT = 320;
 const control = "inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:opacity-40 disabled:cursor-not-allowed";
 const inputStyle = "min-w-0 rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-sm text-white outline-none focus:border-white/50";
 const activeControl = "!border-white !bg-white !text-black hover:!bg-white/85";
@@ -117,7 +119,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const [layout, setLayout] = useState<Layout>("split");
   const [mobile, setMobile] = useState(false);
   const [light, setLight] = useState(false);
-  const [height, setHeight] = useState(320);
+  const [height, setHeight] = useState(DEFAULT_EDITOR_HEIGHT);
   const [wrap, setWrap] = useState(true);
   const autoFormat = Boolean(data.autoFormat);
   const [formatting, setFormatting] = useState(false);
@@ -154,8 +156,12 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const sourceKey = JSON.stringify(workspace);
   const showCode = !visible || layout !== "preview";
   const showOutput = visible && layout !== "code";
+  const linkedHeight = layout === "split" && showCode && showOutput;
   const presentationPending = !editable && showCode && formatSupported && publicFormat?.key !== formatKey;
   const displayCode = !editable && publicFormat?.key === formatKey ? publicFormat.code : file.code;
+  const displayLines = displayCode.split("\n");
+  const displayLineCount = displayLines.length;
+  const lineGutter = `max(2.5em, calc(${String(displayLineCount).length}ch + 1.25em))`;
 
   useEffect(() => {
     if (editable || !showCode || !formatSupported) return;
@@ -315,7 +321,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       </div>
       {editable && formatMessage ? <p role="status" className="border-b border-white/8 px-4 py-2 text-xs text-white/65">{formatMessage}</p> : null}
       {editable ? (
-        <textarea ref={textareaRef} aria-label={"Code in " + file.path} value={file.code} maxLength={MAX_FILE_CHARS}
+        <textarea ref={textareaRef} data-code-lab-viewport aria-label={"Code in " + file.path} value={file.code} maxLength={MAX_FILE_CHARS}
           onChange={event => {
             const element = event.currentTarget;
             const code = element.value;
@@ -329,16 +335,32 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
           onBlur={() => { if (autoFormat) void formatFile(file); }}
           wrap={wrap ? "soft" : "off"} spellCheck={false} autoCapitalize="off" autoCorrect="off"
           placeholder="// Write your code here"
-          className="block min-h-[160px] w-full resize-y overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-white/90 outline-none focus:bg-white/[0.025]"
-          style={{ height: Math.max(210, Math.min(height, 440)) }} />
+          className={cn("block min-h-[160px] w-full overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-white/90 outline-none focus:bg-white/[0.025]", linkedHeight ? "resize-none" : "resize-y")}
+          style={{ height: linkedHeight ? height : DEFAULT_EDITOR_HEIGHT }} />
       ) : (
-        <div className="max-h-[420px] overflow-auto">
+        <div data-code-lab-viewport className={cn("overflow-auto", !linkedHeight && "max-h-[420px]")}
+          style={linkedHeight ? { height } : undefined}>
           {presentationPending ? <p role="status" className="p-4 text-xs text-white/55">Formatting code…</p> : <SyntaxHighlighter language={file.language === "xml" ? "markup" : file.language} style={vscDarkPlus}
-            showLineNumbers wrapLongLines={wrap}
-            codeTagProps={{ style: { whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", wordBreak: "normal" } }}
-            lineProps={wrap ? { style: { display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } } : {}}
+            showLineNumbers wrapLines wrapLongLines={wrap}
+            codeTagProps={{ style: { display: "block", minWidth: 0, whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", wordBreak: "normal" } }}
+            lineProps={(lineNumber: number) => {
+              const leading = displayLines[lineNumber - 1]?.match(/^[ \t]*/)?.[0] ?? "";
+              const columns = [...leading].reduce((count, char) => char === "\t" ? count + 4 - count % 4 : count + 1, 0);
+              // Keep hanging continuations at the source indentation. Limit
+              // only deep continuation indents to keep narrow previews usable.
+              const continuationIndent = wrap ? Math.min(columns, 12) : 0;
+              return { "data-code-lab-line": "", style: {
+                display: "block", position: "relative", boxSizing: "border-box", minWidth: 0, minHeight: "1.75em",
+                paddingInlineStart: `calc(${lineGutter} + ${continuationIndent}ch)`,
+                textIndent: `${-continuationIndent}ch`, whiteSpace: wrap ? "pre-wrap" : "pre",
+                overflowWrap: wrap ? "anywhere" : "normal",
+              } };
+            }}
             customStyle={{ margin: 0, padding: "1rem", background: "transparent", fontSize: "0.8rem", lineHeight: 1.75 }}
-            lineNumberStyle={{ color: "#737782", minWidth: "2.5em" }}>{displayCode || "// Empty file"}</SyntaxHighlighter>}
+            lineNumberStyle={{
+              color: "#737782", display: "block", position: "absolute", insetInlineStart: 0, top: 0,
+              boxSizing: "border-box", width: lineGutter, minWidth: 0, userSelect: "none", textIndent: 0,
+            }}>{displayCode || "// Empty file"}</SyntaxHighlighter>}
         </div>
       )}
     </div>
@@ -452,25 +474,25 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       {error ? <p role="alert" className="border-b border-white/10 bg-rose-400/8 px-4 py-2 text-xs text-rose-200">{error}</p> : null}
       {workspace.showPreview && !mode && !editable ? <p className="border-b border-white/10 px-4 py-2 text-xs text-white/60">This language is code-only in the browser.</p> : null}
       {showOutput ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 bg-[#101010] px-4 py-2">
-          <label className="flex min-w-0 flex-[1_1_11rem] items-center gap-3 text-xs text-white/60">
-            <span className="shrink-0">Height</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#101010] px-4 py-2.5">
+          <label className={cn(mediaControlPillClass, "h-11 min-w-0 max-w-[28rem] flex-[1_1_17rem] px-3.5 sm:h-12 sm:px-4")}>
+            <span className="shrink-0 select-none text-xs font-medium tracking-tight text-white/70 sm:text-[0.8125rem]">Height</span>
             <input aria-label="Preview height" aria-valuetext={`${height} pixels`} type="range"
               min={MIN_PREVIEW_HEIGHT} max={MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} value={height}
               onChange={event => setHeight(Number(event.target.value))}
               data-cursor-hide="true"
-              className="code-lab-height-range min-w-16 max-w-48 flex-1"
+              className="code-lab-height-range min-w-[3rem] flex-1 sm:min-w-[6rem]"
               style={{ "--height-fill": `calc(${heightProgress * 100}% + ${9 - 18 * heightProgress}px)` } as CSSProperties} />
-            <span className="w-[6ch] shrink-0 text-right font-mono text-[11px] tabular-nums">{height}px</span>
+            <span className="ml-1 w-[6ch] shrink-0 select-none whitespace-nowrap text-right text-xs font-medium tabular-nums tracking-tight text-white sm:ml-1.5 sm:text-[0.8125rem]">{height}px</span>
           </label>
-          <span className="shrink-0 text-[10px] tracking-wide text-white/50">Isolated browser</span>
+          <span className="ml-auto shrink-0 text-[10px] tracking-wide text-white/50">Isolated browser</span>
         </div>
       ) : null}
       <div className={cn("grid min-w-0", showCode && showOutput && layout === "split" && "lg:grid-cols-2")}>
         {layout === "stack" ? <>{output}{showCode ? editor : null}</> : <>{showCode ? editor : null}{output}</>}
       </div>
       <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 text-[11px] text-white/48">
-        <span>{file.code.split("\n").length} lines · {languageLabel(file.language)}</span>
+        <span>{displayLineCount} lines · {languageLabel(file.language)}</span>
         <span>{mode ? "Sandboxed · External resources blocked" : "Syntax-highlighted code"}</span>
       </div>
     </div>

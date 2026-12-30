@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { mediaControlPillClass } from "@/components/ui/media-control-styles";
 
 type CustomVideoPlayerProps = {
   src: string;
@@ -28,14 +29,7 @@ function formatTime(seconds: number): string {
 }
 
 /** Shared glass pill chrome — cursor-none so only the custom cursor shows */
-const pillClass = cn(
-  "relative flex items-center cursor-none",
-  "rounded-full border border-white/10",
-  "bg-black/55 text-white",
-  "shadow-[0_8px_28px_rgba(0,0,0,0.4)]",
-  "backdrop-blur-xl backdrop-saturate-150",
-  "transition-colors",
-);
+const pillClass = cn(mediaControlPillClass, "cursor-none");
 
 function getFullscreenElement(): Element | null {
   const doc = document as Document & {
