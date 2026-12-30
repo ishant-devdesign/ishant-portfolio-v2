@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { AdminContext, AdminViewMode } from "@/lib/auth/types";
+import { clearBlogDrafts } from "@/lib/blog-session-draft";
 import { ClientEffects } from "../layout/client-effects";
 
 type AdminSessionContextValue = AdminContext & {
@@ -40,6 +41,11 @@ export function AdminSessionProvider({
       delete document.body.dataset.adminView;
     };
   }, [viewMode]);
+
+  useEffect(() => {
+    if (initialAdmin.identityResolved === false) return;
+    clearBlogDrafts(undefined, initialAdmin.isAllowedAdmin ? initialAdmin.user?.id : undefined);
+  }, [initialAdmin.identityResolved, initialAdmin.isAllowedAdmin, initialAdmin.user?.id]);
 
   const value = useMemo(
     () => ({
