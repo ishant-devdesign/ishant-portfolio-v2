@@ -73,7 +73,7 @@ export function codeLabDocument(workspace: CodeWorkspace, runtime: string, light
   return `<!doctype html><html lang="en" data-theme="${theme}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
 <style>
-:root{color-scheme:${theme};--bg:${light ? "#f8fafc" : "#101217"};--fg:${light ? "#1e293b" : "#e2e8f0"};--border:${light ? "#cbd5e1" : "#293142"};--muted:${light ? "#475569" : "#94a3b8"}}
+:root{color-scheme:${theme};--bg:${light ? "#f8f8f8" : "#101010"};--fg:${light ? "#222222" : "#e7e7e7"};--border:${light ? "#cccccc" : "#303030"};--muted:${light ? "#515151" : "#a0a0a0"}}
 html,body{background:var(--bg);color:var(--fg);margin:0;min-height:100%;font:14px/1.6 system-ui,sans-serif}*{box-sizing:border-box}
 #lab-stage{padding:20px;min-height:100px;overflow-wrap:anywhere}#lab-console{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:16px 20px;border-top:1px solid var(--border);color:var(--fg);font:13px/1.65 ui-monospace,monospace}#lab-console[data-error]{color:#fb7185}
 #lab-stage pre{white-space:pre-wrap;overflow:auto;font:13px/1.6 ui-monospace,monospace}#lab-stage code{font-family:ui-monospace,monospace}#lab-stage table{border-collapse:collapse;width:100%;margin:12px 0}#lab-stage td,#lab-stage th{border:1px solid var(--border);padding:8px 10px;text-align:left}#lab-stage th{background:color-mix(in srgb,var(--muted) 12%,transparent)}

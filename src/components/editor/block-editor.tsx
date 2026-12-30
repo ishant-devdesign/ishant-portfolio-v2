@@ -569,6 +569,16 @@ function BlockEditorContent({
   const listStyle = String(block.data?.style ?? "unordered");
   const isOrdered = listStyle === "ordered" || listStyle === "numbered";
 
+  if (block.type === "code") {
+    return <CodeLab
+      data={block.data ?? {}}
+      onChange={(data) => updateBlockHandler(block.id, (current) => ({ ...current, data }))}
+      dragHandle={dragHandle}
+      onDuplicate={() => duplicateBlock(block.id)}
+      onDelete={() => removeBlock(block.id)}
+    />;
+  }
+
   return (
     <div className="group relative rounded-[2rem] border border-white/[0.08] bg-[#151515]/80 backdrop-blur-[16px] shadow-[0_8px_28px_rgba(0,0,0,0.35)] transition-all duration-300 hover:border-white/[0.14]">
       {/* Header Bar */}
@@ -1266,12 +1276,6 @@ function BlockEditorContent({
               — Divider —
             </span>
           </div>
-        ) : null}
-
-        {block.type === "code" ? (
-          <CodeLab data={block.data ?? {}} onChange={(data) =>
-            updateBlockHandler(block.id, (current) => ({ ...current, data }))
-          } />
         ) : null}
 
         {block.type === "stepper" ? (
