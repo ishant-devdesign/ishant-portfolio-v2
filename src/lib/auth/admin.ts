@@ -33,14 +33,18 @@ export async function getAdminContext(): Promise<AdminContext> {
 
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
 
   if (!user?.email) {
     console.info("[supabase:auth] No signed-in user found.");
     return {
-      user: null,
+      user: user ? { id: user.id, email: user.email } : null,
       isAllowedAdmin: false,
+      // A missing session is an ordinary anonymous request. Other failures
+      // must not be mistaken for a confirmed anonymous visitor.
       authEnabled: true,
+      identityResolved: !authError || authError.name === "AuthSessionMissingError",
     };
   }
 
