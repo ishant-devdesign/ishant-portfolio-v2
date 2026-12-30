@@ -70,7 +70,8 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
       data-cursor-reading-time={trailingMeta}
       data-cursor-role={role}
       data-cursor-sector={isBlog ? undefined : props.entry.sector}
-      data-cursor-published={isBlog ? undefined : props.entry.publishedLabel}
+      data-cursor-published={entry.publishedLabel}
+      data-cursor-has-content={entry.contentBlocks.length>0?"true":undefined}
       className={cn(
         "group/preview-card flex h-full min-w-0 flex-col rounded-[1.7rem] border border-white/10 bg-white/[0.03] p-3 transition-colors hover:bg-white/[0.05] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/75 motion-reduce:transition-none sm:p-4",
         featured && "rounded-[2rem]",
