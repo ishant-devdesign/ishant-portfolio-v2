@@ -1,8 +1,8 @@
 "use client";
 
 import { ChevronLeft, CalendarRange, Tags, Clock, BriefcaseBusiness, FolderKanban, AudioLines, Play, ChevronsUpDown, Sparkles, Link2, Share2 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useIsPresent } from "framer-motion";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useIsPresent, useMotionValue, useSpring } from "framer-motion";
 import { HeroMediaPreview } from "@/components/ui/hero-media-preview";
 import { navLinks } from "@/lib/site-config";
 import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
@@ -77,13 +77,13 @@ export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;view
         <div data-detail-intro className="scroll-mt-28 border-b border-white/8 pb-14 pt-14 sm:pb-18 sm:pt-20">
           <div className="-ml-2 mb-6 flex w-fit items-center rounded-full py-2 pl-2 pr-4 text-sm text-white"><ChevronLeft size={24} /> Back to {article ? "blogs" : "projects"}</div>
           <div className="mt-8 space-y-8">
-            {article ? <>
-              <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} preview />
-              {reader}
-            </> : <div>
-              <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} date={data.date} preview />
-              <div className="mt-6">{reader}</div>
-            </div>}
+            {article ? <DetailIntroCopy kind="blog" title={data.title} summary={data.summary} preview /> :
+              <div><DetailIntroCopy kind="project" title={data.title} summary={data.summary} date={data.date} preview /></div>}
+          </div>
+        </div>
+        {(!article || data.image) && <div data-detail-cover className="scroll-mt-28 py-12 sm:py-16"><HeroMediaPreview image={data.image} title={data.title} subtitle={article?"Cover image":data.sector} miniature /></div>}
+        <div className={`space-y-8 pb-12 sm:pb-16 ${article&&!data.image?"pt-12 sm:pt-16":""}`}>
+          {reader}
             <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5"><span className="size-1.5 rounded-full bg-amber-200/70" /><span className="text-[0.65rem] uppercase tracking-[0.32em] text-white/40">{article ? "Post metadata" : "Project metadata"}</span></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -105,32 +105,40 @@ export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;view
                 </MetaTile>}
               </div>
             </div>
-          </div>
         </div>
-        {(!article || data.image) && <div data-detail-cover className="scroll-mt-28 py-12 sm:py-16"><HeroMediaPreview image={data.image} title={data.title} subtitle={article?"Cover image":data.sector} miniature /></div>}
       </div>
-      <div className="absolute right-7 top-1/2 flex -translate-y-1/2 flex-col items-center gap-3 rounded-full bg-white/[0.055] px-4 py-5">
-        <span className="text-[10px] uppercase tracking-[0.22em] text-white/70 [writing-mode:vertical-rl] rotate-180">{article?"Blog":"Project"}</span><ChevronLeft className="size-4 text-white/65"/>
+      <div className="absolute right-4 top-1/2 flex w-[44px] -translate-y-1/2 flex-col items-center gap-3 rounded-full bg-white/[0.05] py-4 shadow-[0_14px_40px_rgba(0,0,0,0.35)] sm:right-6 xl:right-7 2xl:right-10">
+        <span className="text-[0.62rem] uppercase leading-tight tracking-[0.28em] text-white/68 [writing-mode:vertical-rl] rotate-180">{article?"Blog":"Project"}</span><span className="flex size-7 items-center justify-center"><ChevronLeft className="size-4 text-white/70" strokeWidth={1.75}/></span>
       </div>
     </div>
   );
 }
 
-function HoverPreviewFrame({data,viewport,hostRef,position}:{data:DetailPreviewData;viewport:{width:number;height:number};hostRef:React.RefObject<HTMLDivElement|null>;position:(el:HTMLDivElement|null)=>void}) {
-  const ref=useRef<HTMLDivElement>(null);
+type MovePreview = (left:number,top:number)=>void;
+
+function HoverPreviewFrame({data,viewport,moveRef,position}:{data:DetailPreviewData;viewport:{width:number;height:number};moveRef:React.RefObject<MovePreview|null>;position:()=>void}) {
   const present=useIsPresent();
   const size=previewSize(viewport);
+  const x=useSpring(-9999,{stiffness:480,damping:45,mass:0.75});
+  const y=useMotionValue(0);
   useLayoutEffect(()=>{
-    const node=ref.current;
-    if(present && node){hostRef.current=node;position(node);}
-    return ()=>{if(hostRef.current===node)hostRef.current=null;};
-  },[present,viewport,hostRef,position]);
-  return <motion.div ref={ref} data-detail-hover-preview={present?data.href:undefined} data-detail-hover-frame aria-hidden="true"
+    if(!present)return;
+    let first=true;
+    const move:MovePreview=(left,top)=>{
+      if(first){x.jump(left);first=false;}else{x.set(left);}
+      y.set(top);
+    };
+    moveRef.current=move;
+    position();
+    return ()=>{if(moveRef.current===move)moveRef.current=null;x.stop();};
+  },[present,moveRef,position,x,y]);
+  useLayoutEffect(()=>{if(present)position();},[present,viewport,position]);
+  return <motion.div data-detail-hover-preview={present?data.href:undefined} data-detail-hover-frame aria-hidden="true"
     className="pointer-events-none fixed left-0 top-0 z-[9998] overflow-hidden rounded-xl outline outline-1 outline-white/20 bg-[#050505] shadow-[0_20px_55px_rgba(0,0,0,0.55)]"
-    style={{width:size.width,height:size.height,transform:"translate3d(-9999px,0,0)"}}
-    initial={{opacity:0,filter:"blur(12px)"}}
-    animate={{opacity:1,filter:"blur(0px)"}}
-    exit={{opacity:0,filter:"blur(10px)",transition:{duration:0.2,ease:[0.33,1,0.68,1]}}}
+    style={{width:size.width,height:size.height,x,y,transformOrigin:"center bottom"}}
+    initial={{opacity:0,filter:"blur(12px)",scale:1}}
+    animate={{opacity:1,filter:"blur(0px)",scale:1}}
+    exit={{opacity:0,filter:"blur(10px)",scale:0.94,transition:{duration:0.2,ease:[0.33,1,0.68,1]}}}
     transition={{duration:0.25,ease:[0.16,1,0.3,1]}}>
       <div style={{width:viewport.width,height:viewport.height,transform:`scale(${size.scale})`,transformOrigin:"top left"}}><DetailPagePreview data={data} viewport={viewport}/></div>
     </motion.div>;
@@ -139,19 +147,19 @@ function HoverPreviewFrame({data,viewport,hostRef,position}:{data:DetailPreviewD
 export function DetailHoverPreview() {
   const [data,setData] = useState<DetailPreviewData | null>(null);
   const [viewport,setViewport] = useState({width:0,height:0});
-  const hostRef = useRef<HTMLDivElement | null>(null);
+  const moveRef = useRef<MovePreview | null>(null);
   const target = useRef<HTMLAnchorElement | null>(null);
   const point = useRef({x:0,y:0});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function position(el=hostRef.current) {
-    if (!el) return;
+  const position=useCallback(() => {
+    if (!moveRef.current) return;
     const viewport=viewportSize();
     const {width,height}=previewSize(viewport);
     const {x,y}=point.current;
     const left=Math.max(8,Math.min(viewport.width-width-8,x+width+24<=viewport.width?x+20:x-width-20));
     const top=Math.max(8,Math.min(viewport.height-height-8,y-height*0.5));
-    el.style.transform=`translate3d(${left}px,${top}px,0)`;
-  }
+    moveRef.current(left,top);
+  },[]);
   useEffect(() => {
     function clear() {
       if(timer.current) clearTimeout(timer.current);
@@ -188,8 +196,8 @@ export function DetailHoverPreview() {
     const reduced=matchMedia("(prefers-reduced-motion: reduce)"),fine=matchMedia("(pointer: fine)");
     reduced.addEventListener("change",clear);fine.addEventListener("change",clear);
     return()=>{if(timer.current)clearTimeout(timer.current);window.removeEventListener("pointermove",move);window.removeEventListener("blur",clear);window.removeEventListener("mouseleave",clear);window.removeEventListener("scroll",sync,true);window.removeEventListener("resize",resize);window.removeEventListener("popstate",clear);window.removeEventListener("detail-preview:navigate",clear);reduced.removeEventListener("change",clear);fine.removeEventListener("change",clear);};
-  },[]);
+  },[position]);
   return <AnimatePresence>
-    {data && viewport.width>0 && <HoverPreviewFrame key={data.href} data={data} viewport={viewport} hostRef={hostRef} position={position}/>}
+    {data && viewport.width>0 && <HoverPreviewFrame key={data.href} data={data} viewport={viewport} moveRef={moveRef} position={position}/>}
   </AnimatePresence>;
 }

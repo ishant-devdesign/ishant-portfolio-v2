@@ -165,7 +165,7 @@ function BlogDetailEditor({
 
   return (
     <>
-      <SideNavRail sections={sections} />
+      <SideNavRail sections={sections} detailLandingHref={!isEditing&&!isNew? `/blogs/${blog.slug}`:undefined} />
       <main
         ref={articleRef}
         data-detail-layout
@@ -272,10 +272,24 @@ function BlogDetailEditor({
             ) : (
               <>
                 <DetailIntroCopy kind="blog" title={blog.title} summary={blog.excerpt} />
-                <ArticleReader containerRef={articleRef} />
               </>
             )}
 
+          </div>
+        </section>
+
+        {hasCover ? <section id="cover" data-detail-cover className="scroll-mt-28 py-12 sm:py-16">
+          <RevealInView instantOnDetailLanding={!isEditing&&!isNew? `/blogs/${blog.slug}`:undefined}>
+            <HeroMediaPreview
+              image={blog.heroImage}
+              title={blog.title}
+              subtitle="Cover image"
+            />
+          </RevealInView>
+        </section> : null}
+
+        <section className={`space-y-8 pb-12 sm:pb-16 ${!hasCover ? "pt-12 sm:pt-16" : ""}`}>
+          {!isEditing ? <ArticleReader containerRef={articleRef} /> : null}
             <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5">
                 <span className="inline-block size-1.5 rounded-full bg-amber-200/70" />
@@ -359,20 +373,9 @@ function BlogDetailEditor({
                 </div>
               ) : null}
             </div>
-          </div>
         </section>
 
-        {hasCover ? <section id="cover" data-detail-cover className="scroll-mt-28 py-12 sm:py-16">
-          <RevealInView instantOnDetailLanding={!isEditing&&!isNew? `/blogs/${blog.slug}`:undefined}>
-            <HeroMediaPreview
-              image={blog.heroImage}
-              title={blog.title}
-              subtitle="Cover image"
-            />
-          </RevealInView>
-        </section> : null}
-
-        <section className={hasCover ? "border-t border-white/8 py-12 sm:py-16" : "py-12 sm:py-16"}>
+        <section className="border-t border-white/8 py-12 sm:py-16">
           {isEditing ? (
             <BlockEditor
               blocks={blog.contentBlocks}

@@ -749,7 +749,11 @@ export function RouteTransition() {
                 if(Number(style.opacity)<0.95||style.visibility==="hidden"||style.display==="none")headingVisible=false;
               }
             }
-            const ready=Boolean(destinationMain&&headingVisible&&Math.abs(window.scrollY)<=0.5);
+            // The hero is now the first visual immediately after the heading.
+            // Keep the miniature until the visible real image is ready.
+            const cover=destinationMain?.querySelector<HTMLImageElement>("[data-detail-cover] img");
+            const coverReady=!cover || cover.getBoundingClientRect().top>=window.innerHeight || cover.complete;
+            const ready=Boolean(destinationMain&&headingVisible&&coverReady&&Math.abs(window.scrollY)<=0.5);
             matchedFrames=ready?matchedFrames+1:0;
             targetReady=matchedFrames>=2;
             if(targetReady&&performance.now()-zoomStarted.current>=460){finish();return;}
