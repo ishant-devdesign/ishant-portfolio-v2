@@ -13,6 +13,7 @@ import {
 } from "@/lib/site-config";
 import { readingTimeLabel } from "@/lib/reading-time";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getAdminContext } from "@/lib/auth/admin";
 
 type WorkExperienceItem = {
   company: string;
@@ -415,17 +416,20 @@ export async function getLiveProjects(): Promise<Project[]> {
     return [];
   }
 
-  const { data, error } = await supabase
+  const { isAllowedAdmin } = await getAdminContext();
+  const query = supabase
     .from("projects")
     .select("*, project_tags(tag_id, tags(slug))")
     .order("sort_order", { ascending: true });
+  // Limit public requests at the data boundary, not just in the browser.
+  const { data, error } = await (isAllowedAdmin ? query : query.eq("status", "published"));
 
   if (error) {
     logFetch("projects", "Query error, returning empty array.", error.message);
     return [];
   }
 
-  const rows = data ?? [];
+  const rows = (data ?? []).filter((row) => isAllowedAdmin || row.status === "published");
   logFetch("projects", `Fetched ${rows.length} rows.`);
 
   return rows.map((row) => ({
@@ -465,18 +469,19 @@ export async function getLiveProjectBySlug(
     return null;
   }
 
-  const { data, error } = await supabase
+  const { isAllowedAdmin } = await getAdminContext();
+  const query = supabase
     .from("projects")
     .select("*, project_tags(tag_id, tags(slug))")
-    .eq("slug", slug)
-    .maybeSingle();
+    .eq("slug", slug);
+  const { data, error } = await (isAllowedAdmin ? query : query.eq("status", "published")).maybeSingle();
 
   if (error) {
     logFetch("projects", `Query error for slug ${slug}.`, error.message);
     return null;
   }
 
-  if (!data) {
+  if (!data || (!isAllowedAdmin && data.status !== "published")) {
     logFetch("projects", `No row found for slug ${slug}.`);
     return null;
   }
@@ -517,17 +522,20 @@ export async function getLiveBlogs(): Promise<Blog[]> {
     return [];
   }
 
-  const { data, error } = await supabase
+  const { isAllowedAdmin } = await getAdminContext();
+  const query = supabase
     .from("blogs")
     .select("*, blog_tags(tag_id, tags(slug))")
     .order("published_at", { ascending: false });
+  // Limit public requests at the data boundary, not just in the browser.
+  const { data, error } = await (isAllowedAdmin ? query : query.eq("status", "published"));
 
   if (error) {
     logFetch("blogs", "Query error, returning empty array.", error.message);
     return [];
   }
 
-  const rows = data ?? [];
+  const rows = (data ?? []).filter((row) => isAllowedAdmin || row.status === "published");
   logFetch("blogs", `Fetched ${rows.length} rows.`);
 
   return rows.map((row) => ({
@@ -558,18 +566,19 @@ export async function getLiveBlogBySlug(slug: string): Promise<Blog | null> {
     return null;
   }
 
-  const { data, error } = await supabase
+  const { isAllowedAdmin } = await getAdminContext();
+  const query = supabase
     .from("blogs")
     .select("*, blog_tags(tag_id, tags(slug))")
-    .eq("slug", slug)
-    .maybeSingle();
+    .eq("slug", slug);
+  const { data, error } = await (isAllowedAdmin ? query : query.eq("status", "published")).maybeSingle();
 
   if (error) {
     logFetch("blogs", `Query error for slug ${slug}.`, error.message);
     return null;
   }
 
-  if (!data) {
+  if (!data || (!isAllowedAdmin && data.status !== "published")) {
     logFetch("blogs", `No row found for slug ${slug}.`);
     return null;
   }
@@ -779,6 +788,8 @@ export async function getLiveEducationItems(): Promise<EducationItem[]> {
 }
 
 export async function getLiveTagSuggestions(): Promise<string[]> {
+  // Editor suggestions may include draft-only tags. Do not serialize them to public visitors.
+  if (!(await getAdminContext()).isAllowedAdmin) return [];
   const supabase = getContentClient("tags");
   if (!supabase) return [];
 

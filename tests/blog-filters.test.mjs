@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collectBlogFilters, matchesBlogFilter, resolveBlogFilter, searchBlogTags } from "../src/lib/blog-filters.ts";
+import { BLOG_TOPICS, collectContentFilters, matchesContentFilter, resolveContentFilter as resolveBlogFilter, searchContentTags as searchBlogTags } from "../src/lib/content-filters.ts";
+const collectBlogFilters = (entries) => collectContentFilters(entries, BLOG_TOPICS);
+const matchesBlogFilter = (entry, filter) => matchesContentFilter(entry, filter, BLOG_TOPICS);
 
 const portfolio = { tags: ["developer-portfolio", "design-portfolio", "portfolio", "portfolio-tips", "job-search", "career-advice", "frontend-portfolio", "hiring", "portfolio-examples", "what-recruiters-look-for", "portfolio-case-study", "frontend-career"] };
 const accessibility = { tags: ["accessibility", "web-accessibility", "a11y", "wcag", "wcag-22", "frontend", "ui-ux", "inclusive-design", "focus-states", "color-contrast", "accessible-ui", "design-systems", "frontend-development", "practical-guide"] };

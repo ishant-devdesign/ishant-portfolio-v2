@@ -32,6 +32,7 @@ export async function generateMetadata({
     : `${baseUrl}/og-image.png`;
 
   return {
+    ...(blog.status !== "published" && { robots: { index: false, follow: false } }),
     title: blog.title,
     description: blog.excerpt,
     keywords: blog.tags,
