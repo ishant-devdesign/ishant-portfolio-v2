@@ -310,3 +310,41 @@ body[data-code-lab-panning], body[data-code-lab-panning] * {
     background: rgba(255, 255, 255, 0.35);
   }
 }
+
+
+/* Flowing inline rainbow; identical gradient halves make the loop seamless. */
+@keyframes inline-rainbow-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+
+.inline-rainbow-pop {
+  color: #a5f3fc;
+}
+
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .inline-rainbow-pop {
+    background-image: linear-gradient(90deg,
+      #67e8f9 0%, #fde047 10%, #fdba74 20%, #fb7185 30%, #c4b5fd 40%, #67e8f9 50%,
+      #fde047 60%, #fdba74 70%, #fb7185 80%, #c4b5fd 90%, #67e8f9 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: inline-rainbow-flow 5s linear infinite paused;
+  }
+
+  .inline-rainbow-pop[data-rainbow-active="true"] {
+    animation-play-state: running;
+  }
+
+  .inline-rainbow-pop :is(strong, em) {
+    color: inherit;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .inline-rainbow-pop[data-rainbow-active] {
+      animation: none;
+    }
+  }
+}
