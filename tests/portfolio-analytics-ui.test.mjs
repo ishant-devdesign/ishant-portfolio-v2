@@ -125,7 +125,29 @@ test("browser preference UI: decline, opt in, navigate, revoke and exclude admin
       const essential = panel.getByRole("switch",{name:"Necessary",exact:true});
       assert.equal(await essential.isChecked(),true);
       assert.equal(await essential.isDisabled(),true);
-      assert.equal(await panel.getByRole("switch",{name:"Optional analytics"}).isChecked(),false);
+      const optional = panel.getByRole("switch",{name:"Optional analytics"});
+      assert.equal(await optional.isChecked(),false);
+      const trackBounds = async (control) => control.evaluate(input => {
+        const track = input.nextElementSibling;
+        const a = track.getBoundingClientRect(), b = track.firstElementChild.getBoundingClientRect();
+        return {x:a.x, right:a.right, width:a.width, height:a.height, centerError:Math.abs(a.y+a.height/2-b.y-b.height/2)};
+      });
+      const assertSwitchAlignment = async () => {
+        const a = await trackBounds(essential), b = await trackBounds(optional);
+        assert.ok(Math.abs(a.right-b.right)<=0.5 && Math.abs(a.x-b.x)<=0.5, "Switch tracks share both horizontal edges");
+        assert.equal(a.width,b.width);
+        assert.equal(a.height,b.height);
+        assert.ok(a.centerError<=0.5 && b.centerError<=0.5, "Both thumbs are vertically centered");
+      };
+      await assertSwitchAlignment();
+      await optional.press("Space");
+      assert.equal(await optional.isChecked(),true);
+      await assertSwitchAlignment();
+      await optional.press("Space");
+      assert.equal(await optional.isChecked(),false);
+      if (process.env.COOKIE_SCREENSHOT_DIR) {
+        await panel.screenshot({path:resolve(process.env.COOKIE_SCREENSHOT_DIR, `cookie-after-${width}.png`)});
+      }
       await panel.getByRole("button",{name:"Back to choices"}).click();
     }
     assert.equal(requests.length, 0);
