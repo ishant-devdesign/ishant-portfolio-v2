@@ -201,7 +201,7 @@ export function CustomCursor() {
         clientY,
       ) as HTMLElement | null;
 
-      if (!target || target.closest('[data-cursor-hide="true"]')) {
+      if (!target || (document.body.hasAttribute("data-code-lab-resizing") || document.body.hasAttribute("data-code-lab-panning")) || target.closest('[data-cursor-hide="true"]')) {
         clearState(true);
         return;
       }

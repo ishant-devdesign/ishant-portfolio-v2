@@ -120,7 +120,7 @@ a {
   }
 }
 
-/* The video player's 6px white progress track, with a visible native range handle. */
+/* Native fullscreen fills the viewport; the bottom grip is normal-mode only. */
 [data-code-lab-shell]:fullscreen {
   display: flex;
   flex-direction: column;
@@ -130,17 +130,19 @@ a {
   border-radius: 0;
   background: #101010;
 }
-.code-lab-height-track { cursor: ew-resize; }
-.code-lab-height-trigger { cursor: pointer; }
-body[data-cursor-enabled="true"] .code-lab-height-track,
-body[data-cursor-enabled="true"] .code-lab-height-trigger { cursor: none; }
-.code-lab-height-track:focus-visible, .code-lab-height-trigger:focus-visible {
+.code-lab-resize-grip { cursor: ns-resize; }
+.code-lab-resize-grip:focus-visible {
   outline: 2px solid rgba(255,255,255,.85);
   outline-offset: -2px;
 }
-@media (forced-colors: active) {
-  [data-height-rail] { background: GrayText; }
-  [data-height-rail] > div { background: Highlight; }
+body[data-code-lab-resizing], body[data-code-lab-resizing] * {
+  cursor: ns-resize !important;
+  user-select: none;
+  overflow-anchor: none;
+}
+body[data-code-lab-panning], body[data-code-lab-panning] * {
+  cursor: grabbing !important;
+  user-select: none;
 }
 @media (prefers-reduced-motion: reduce) {
   html {
