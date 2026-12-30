@@ -420,17 +420,18 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
           <div><div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">Code lab</div><p className="mt-0.5 text-xs text-white/55">{workspace.files.length} {workspace.files.length === 1 ? "file" : "files"} · {languageLabel(entry.language)} · {mode ? "Preview available" : "Code only"}</p></div>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-1.5">
-          {adjustableHeight ? <div className="relative flex h-12 w-12 shrink-0 items-center">
-            <div className="absolute left-0 z-10">
-              <CodeLabHeightControl value={fullscreenStack ? previewHeight : height} min={fullscreenStack ? 120 : MIN_PREVIEW_HEIGHT} max={fullscreenStack ? fullscreenMax : MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} onChange={fullscreenStack ? setFullscreenHeight : setHeight} onExpandedChange={setHeightOpen}/>
-            </div>
-          </div> : null}
+          <div data-height-layout-region className="relative flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
+          {adjustableHeight ? <>
+            <span aria-hidden="true" className={cn(control,"invisible")}>Height</span>
+            <CodeLabHeightControl controlClass={control} value={fullscreenStack ? previewHeight : height} min={fullscreenStack ? 120 : MIN_PREVIEW_HEIGHT} max={fullscreenStack ? fullscreenMax : MAX_PREVIEW_HEIGHT} step={PREVIEW_HEIGHT_STEP} onChange={fullscreenStack ? setFullscreenHeight : setHeight} onExpandedChange={setHeightOpen}/>
+          </> : null}
           {visible ? <div role="group" aria-label="Code lab layout" inert={adjustableHeight&&heightOpen} className={cn("flex flex-wrap gap-1",adjustableHeight&&heightOpen&&"invisible")}>
             <button type="button" className={cn(control, layout === "stack" && activeControl)} aria-pressed={layout === "stack"} onClick={() => setLayout("stack")}><PanelTop size={14}/> Both</button>
             <button type="button" className={cn(control, layout === "split" && activeControl)} aria-pressed={layout === "split"} onClick={() => setLayout("split")}><Columns2 size={14}/> Split</button>
             <button type="button" className={cn(control, layout === "code" && activeControl)} aria-pressed={layout === "code"} onClick={() => setLayout("code")}>Code</button>
             <button type="button" className={cn(control, layout === "preview" && activeControl)} aria-pressed={layout === "preview"} onClick={() => setLayout("preview")}>Preview</button>
           </div> : null}
+          </div>
           <button type="button" className={control} onClick={fullscreen} aria-label={expanded ? "Exit fullscreen" : "Fullscreen"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
           {editable && (onDuplicate || onDelete) ? <div className="flex items-center gap-0.5 rounded-full bg-white/[0.04] p-1 border border-white/[0.06]">
             {onDuplicate ? <button type="button" title="Duplicate block" aria-label="Duplicate block" onClick={onDuplicate} className="inline-flex size-7 items-center justify-center rounded-full text-white/60 hover:bg-white/[0.08] hover:text-white"><Copy size={14}/></button> : null}

@@ -125,7 +125,32 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
       for(let n=160;n<value;n+=20)await heightSlider.press("ArrowRight");
       assert.equal(await heightSlider.getAttribute("aria-valuenow"),String(value));
     };
+    const compact=await page.evaluate(()=>{
+      const height=document.querySelector('[data-height-capsule]');
+      const both=[...document.querySelectorAll('button')].find(el=>el.textContent.trim()==="Both");
+      const style=el=>{const c=getComputedStyle(el);return [c.backgroundColor,c.borderColor,c.borderRadius,c.color,el.getBoundingClientRect().height]};
+      return {height:style(height),both:style(both),text:height.textContent.trim()};
+    });
+    assert.equal(compact.text,"Height");
+    assert.deepEqual(compact.height,compact.both,"compact Height matches neighboring inactive layout button");
+    const assertFullRegion=async()=>{
+      await page.waitForFunction(()=>{
+        const region=document.querySelector('[data-height-layout-region]').getBoundingClientRect();
+        const capsule=document.querySelector('[data-height-capsule]').getBoundingClientRect();
+        return Math.abs(region.right-capsule.right)<=1;
+      });
+      const geometry=await page.evaluate(()=>{
+        const region=document.querySelector('[data-height-layout-region]').getBoundingClientRect();
+        const capsule=document.querySelector('[data-height-capsule]').getBoundingClientRect();
+        const fullscreen=document.querySelector('button[aria-label="Fullscreen"],button[aria-label="Exit fullscreen"]').getBoundingClientRect();
+        return {region:{x:region.x,right:region.right},capsule:{x:capsule.x,right:capsule.right,y:capsule.y,bottom:capsule.bottom},fullscreen:{x:fullscreen.x,y:fullscreen.y}};
+      });
+      assert.ok(Math.abs(geometry.region.x-geometry.capsule.x)<=1);
+      assert.ok(Math.abs(geometry.region.right-geometry.capsule.right)<=1,"expanded slider ends exactly at layout region's right edge");
+      assert.ok(geometry.capsule.right<=geometry.fullscreen.x+1||geometry.capsule.bottom<=geometry.fullscreen.y+1,"fullscreen never overlapped");
+    };
     await openHeight();
+    await assertFullRegion();
     assert.equal(await layoutGroup.isVisible(),false);
     await setHeight(400);
     await assertLinkedHeight(400);
@@ -150,6 +175,12 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
     assert.ok(Math.abs((await heightSlider.boundingBox()).y-before.y)<=1);
     await page.mouse.move(before.x+before.width/2,before.y+before.height/2);
     await page.mouse.down();
+    const dotTarget={x:Math.round(before.x+before.width*.8),y:Math.round(before.y+before.height/2)};
+    await page.mouse.move(dotTarget.x,dotTarget.y,{steps:6});
+    await page.waitForFunction(({x,y})=>{
+      const dot=document.querySelector('[class*="z-[999999]"]').getBoundingClientRect();
+      return Math.abs(dot.x-x)<3&&Math.abs(dot.y-y)<3;
+    },dotTarget);
     await page.mouse.move(before.x+before.width+30,before.y+before.height/2,{steps:6});
     await page.mouse.up();
     assert.equal(await heightSlider.getAttribute('aria-valuenow'),'700');
@@ -170,6 +201,7 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
     await page.setViewportSize({width:390,height:844});
     await setHeight(160);
     await assertLinkedHeight(160);
+    await assertFullRegion();
     const mobileBox=await heightSlider.boundingBox();
     assert.ok(mobileBox.x>=0&&mobileBox.x+mobileBox.width<=390);
     await closeHeight();

@@ -277,7 +277,11 @@ export function CustomCursor() {
       });
     };
 
-    const onMove = (event: MouseEvent) => {
+    // Pointer capture and a canceled pointerdown can suppress compatibility
+    // mousemove events. Track the real pointer so the dot follows dragging
+    // media-style sliders as well as ordinary hover.
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
       pointerRef.current = { x: event.clientX, y: event.clientY };
       dotX.set(event.clientX);
       dotY.set(event.clientY);
@@ -301,7 +305,8 @@ export function CustomCursor() {
     pointerFine.addEventListener("change", updateEnabled);
     reduced.addEventListener("change", updateEnabled);
     window.addEventListener("resize", onResize);
-    window.addEventListener("mousemove", onMove, { passive: true });
+    window.addEventListener("pointermove", onMove, { passive: true, capture: true });
+    window.addEventListener("pointerdown", onMove, { passive: true, capture: true });
     window.addEventListener("blur", onLeaveWindow);
     window.addEventListener("mouseleave", onLeaveWindow);
     document.addEventListener("fullscreenchange", resolvePortalHost);
@@ -314,7 +319,8 @@ export function CustomCursor() {
       pointerFine.removeEventListener("change", updateEnabled);
       reduced.removeEventListener("change", updateEnabled);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerdown", onMove, true);
       window.removeEventListener("blur", onLeaveWindow);
       window.removeEventListener("mouseleave", onLeaveWindow);
       document.removeEventListener("fullscreenchange", resolvePortalHost);
