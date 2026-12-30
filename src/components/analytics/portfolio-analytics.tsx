@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { usePathname, useSearchParams } from "next/navigation";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
+import { COOKIE_SETTINGS_EVENT } from "./cookie-settings-trigger";
 import { buttonClasses } from "@/components/ui/button";
 import {
   analyticsEligible, analyticsLocation, CONSENT_KEY, createPortfolioAnalytics,
@@ -94,11 +95,26 @@ export function PortfolioAnalytics() {
   }, [beforeSend]);
 
   const showBanner = preference === "unset" || settingsOpen;
+  useEffect(()=>{
+    const openSettings=(event:Event)=>{
+      if(!eligible||preference==="loading")return;
+      const trigger=(event as CustomEvent<unknown>).detail;
+      if(!(trigger instanceof HTMLButtonElement)||!trigger.matches("[data-cookie-settings-trigger]"))return;
+      settingsButton.current=trigger;
+      setDraftAnalytics(preference==="granted");
+      setSettingsOpen(true);
+    };
+    window.addEventListener(COOKIE_SETTINGS_EVENT,openSettings);
+    return()=>window.removeEventListener(COOKIE_SETTINGS_EVENT,openSettings);
+  },[eligible,preference]);
+
   useLayoutEffect(() => {
-    if (settingsOpen) panelHeading.current?.focus();
+    if(settingsButton.current)settingsButton.current.setAttribute("aria-expanded",String(settingsOpen));
+    if (settingsOpen) panelHeading.current?.focus({preventScroll:true});
     else if (returnFocus.current) {
       returnFocus.current = false;
-      (showBanner ? manageButton : settingsButton).current?.focus();
+      (showBanner ? manageButton : settingsButton).current?.focus({preventScroll:true});
+      settingsButton.current=null;
     }
   }, [settingsOpen, showBanner]);
 
@@ -127,8 +143,7 @@ export function PortfolioAnalytics() {
   return (
     <>
       {enabled && <SpeedInsights beforeSend={beforeSend} />}
-      <div className="fixed bottom-4 left-4 z-[85] max-w-[calc(100vw-2rem)] sm:bottom-6 sm:left-6">
-        {showBanner ? (
+      {showBanner && <div className="fixed bottom-4 left-4 z-[265] max-w-[calc(100vw-2rem)] sm:bottom-6 sm:left-6">
           <section
             id="analytics-privacy-settings"
             aria-labelledby="cookie-preferences-heading"
@@ -227,12 +242,7 @@ export function PortfolioAnalytics() {
               </>
             )}
           </section>
-        ) : (
-          <button type="button" ref={settingsButton} aria-expanded={false} aria-controls="analytics-privacy-settings" onClick={manage} className="rounded-full border border-white/15 bg-[#111111] px-3 py-2 text-xs text-white/78 shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-            Cookie settings
-          </button>
-        )}
-      </div>
+      </div>}
     </>
   );
 }

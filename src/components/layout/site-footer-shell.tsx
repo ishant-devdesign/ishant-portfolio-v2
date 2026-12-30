@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useRef, useState, useEffect } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { ArrowUpRight } from "lucide-react";
+import {CookieSettingsTrigger} from "@/components/analytics/cookie-settings-trigger";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
 import { AutoGrowTextarea } from "@/components/admin/auto-grow-textarea";
 import {
@@ -347,6 +348,7 @@ hover:text-white/74
           <p>
             © {new Date().getFullYear()} {siteSettings.siteName}
           </p>
+          <Suspense fallback={null}><CookieSettingsTrigger /></Suspense>
           <p>
             {siteSettings.location} · {siteSettings.availability}
           </p>
