@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { Music4 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function DeferredSpotifyEmbed({ src, title }: { src?: string; title?: string }) {
   const [loaded, setLoaded] = useState(false);
@@ -78,6 +78,63 @@ export function HomePetImage({ src, alt }: { src: string; alt: string }) {
         // Preserve the original image if it is external or optimization fails.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={alt} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+      )}
+    </div>
+  );
+}
+
+// Browser-native lazy loading may fetch a multi-megabyte animation several
+// viewports early. Keep a real first-frame poster until the mosaic is nearby.
+export function DeferredArchiveAnimation() {
+  const target = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const node = target.current;
+    if (!node) return;
+    if (!("IntersectionObserver" in window)) {
+      // This fallback is asynchronous to avoid synchronous effect state updates.
+      const id = window.requestAnimationFrame(() => setNearby(true));
+      return () => window.cancelAnimationFrame(id);
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setNearby(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "800px 0px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const imageClass = "h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]";
+  return (
+    <div ref={target} className="relative aspect-square w-full">
+      <Image
+        src="/archive-preview/gif-1-poster.webp"
+        alt={ready ? "" : "Creative archive preview"}
+        width={956}
+        height={956}
+        sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+        className={`${imageClass} ${ready ? "opacity-0" : "opacity-100"}`}
+        loading="lazy"
+      />
+      {nearby && (
+        <picture className="absolute inset-0 block">
+          <source type="image/webp" srcSet="/archive-preview/gif-1.webp" />
+          {/* Preserve the original animation on browsers without WebP support. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/archive-preview/gif-1.gif"
+            width={956}
+            height={956}
+            alt={ready ? "Creative archive preview" : ""}
+            decoding="async"
+            className={`${imageClass} ${ready ? "opacity-100" : "opacity-0"}`}
+            onLoad={() => setReady(true)}
+          />
+        </picture>
       )}
     </div>
   );
