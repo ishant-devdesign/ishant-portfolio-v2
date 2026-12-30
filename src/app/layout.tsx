@@ -14,7 +14,8 @@ import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog";
 import { getLiveSiteSettings } from "@/lib/content";
 import { getAdminContext } from "@/lib/auth/admin";
 import { cn } from "@/lib/utils";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { Suspense } from "react";
+import { PortfolioAnalytics } from "@/components/analytics/portfolio-analytics";
 
 /** Canonical production origin — the single source for every SEO URL. */
 const SITE_URL =
@@ -304,8 +305,10 @@ export default async function RootLayout({
             <ConfirmDialogProvider>{children}</ConfirmDialogProvider>
           </ExperienceProvider>
           <AdminFloatPill />
+          <Suspense fallback={null}>
+            <PortfolioAnalytics />
+          </Suspense>
         </AdminSessionProvider>
-        <SpeedInsights />
       </body>
     </html>
   );
