@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
-import { formatCode, codeFormatParser } from "../src/lib/code-format.ts";
+import { formatCode, formatCodeOnEnter, codeFormatParser } from "../src/lib/code-format.ts";
 import { readCodeWorkspace, serializeCodeWorkspace, validFilePath, previewMode, codeLabDocument, PREVIEW_CSP } from "../src/lib/code-lab.ts";
 
 test("legacy single files hydrate without losing source or preview preference", () => {
@@ -43,6 +43,29 @@ test("Prettier formats supported syntax and preserves unsupported source", async
   assert.equal(await formatCode("print(  1)", "python"), "print(  1)");
   assert.equal(codeFormatParser("sql"), null);
   await assert.rejects(formatCode("const =;", "javascript"));
+});
+
+test("Enter-format maps the caret, preserves new lines and tolerates unfinished code", async () => {
+  const source = "const answer:number=42\n";
+  const result = await formatCodeOnEnter(source, "typescript", source.length);
+  assert.deepEqual(result, { code: "const answer: number = 42;\n", cursor: "const answer: number = 42;\n".length });
+  const nested = "function run(){\nreturn 1;}";
+  const nestedResult = await formatCodeOnEnter(nested, "typescript", nested.indexOf("\n") + 1);
+  assert.equal(nestedResult.code, "function run() {\n  return 1;\n}\n");
+  assert.equal(nestedResult.code.slice(nestedResult.cursor), "return 1;\n}\n");
+  const blank = "const answer=42\n\n";
+  const blankResult = await formatCodeOnEnter(blank, "javascript", blank.length);
+  assert.equal(blankResult.code, "const answer = 42;\n\n");
+  assert.equal(blankResult.cursor, blankResult.code.length);
+  const opened = "function run(){\n}";
+  const openedResult = await formatCodeOnEnter(opened, "javascript", opened.indexOf("\n") + 1);
+  assert.equal(openedResult.code, "function run() {\n  \n}\n");
+  assert.equal(openedResult.code.slice(0, openedResult.cursor), "function run() {\n  ");
+  const incomplete = "const answer =\n";
+  assert.deepEqual(await formatCodeOnEnter(incomplete, "typescript", incomplete.length),
+    { code: incomplete, cursor: incomplete.length });
+  const python = "print(  1)\n";
+  assert.deepEqual(await formatCodeOnEnter(python, "python", python.length), { code: python, cursor: python.length });
 });
 
 let browser;
