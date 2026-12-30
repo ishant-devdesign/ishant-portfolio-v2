@@ -663,7 +663,18 @@ export function RouteTransition() {
             if(zoomRef.current!==next)return;
             const reached=window.location.pathname===preview.href;
             if(reached&&!reachedAt)reachedAt=performance.now();
-            const ready=reached&&Array.from(document.querySelectorAll<HTMLElement>("[data-detail-ready]")).some(node=>node.dataset.detailReady===preview.href&&node.isConnected);
+            const ready=reached&&Array.from(document.querySelectorAll<HTMLElement>("[data-detail-ready]")).some(node=>{
+              if(node.dataset.detailReady!==preview.href||!node.isConnected)return false;
+              const heading=node.querySelector("h1");
+              if(!heading||!heading.getBoundingClientRect().height)return false;
+              // Project headers also have a reveal animation. Don't fade
+              // until the actual heading and its reveal wrapper are visible.
+              for(let element:HTMLElement|null=heading; element&&element!==node.parentElement; element=element.parentElement){
+                const style=getComputedStyle(element);
+                if(Number(style.opacity)<0.95||style.visibility==="hidden"||style.display==="none")return false;
+              }
+              return true;
+            });
             matchedFrames=ready?matchedFrames+1:0;
             // Wait for the destination DOM plus two paint opportunities; preserve
             // enough time for the expansion even on cached routes.

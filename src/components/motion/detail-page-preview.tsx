@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, CalendarRange, Tags, Clock, BriefcaseBusiness, FolderKanban, AudioLines, Play } from "lucide-react";
+import { ChevronLeft, CalendarRange, Tags, Clock, BriefcaseBusiness, FolderKanban, AudioLines, Play, ChevronsUpDown, Sparkles, Link2, Share2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { navLinks } from "@/lib/site-config";
 import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
@@ -18,6 +18,7 @@ export type DetailPreviewData = {
   role: string;
   sector: string;
   published: string;
+  hasContent: boolean;
 };
 
 export const PREVIEW_DWELL_MS = 170;
@@ -39,7 +40,7 @@ export function readDetailPreview(anchor: HTMLAnchorElement | null): DetailPrevi
     const value: unknown = JSON.parse(anchor.dataset.cursorTags ?? "[]");
     if (Array.isArray(value)) tags = value.filter((tag): tag is string => typeof tag === "string").slice(0, 8);
   } catch { /* malformed optional data is ignored */ }
-  return {href:url.pathname, kind, title:anchor.dataset.cursorTitle, summary:anchor.dataset.cursorSummary, image:anchor.dataset.cursorImage ?? "", date:anchor.dataset.cursorDate ?? "", tags, readingTime:anchor.dataset.cursorReadingTime??"", role:anchor.dataset.cursorRole??"", sector:anchor.dataset.cursorSector??"", published:anchor.dataset.cursorPublished??""};
+  return {href:url.pathname, kind, title:anchor.dataset.cursorTitle, summary:anchor.dataset.cursorSummary, image:anchor.dataset.cursorImage ?? "", date:anchor.dataset.cursorDate ?? "", tags, readingTime:anchor.dataset.cursorReadingTime??"", role:anchor.dataset.cursorRole??"", sector:anchor.dataset.cursorSector??"", published:anchor.dataset.cursorPublished??"",hasContent:anchor.dataset.cursorHasContent==="true"};
 }
 
 export function previewAllowed() {
@@ -61,25 +62,25 @@ export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;view
   const article = data.kind === "blog";
   return (
     <div aria-hidden="true" inert className="relative overflow-hidden bg-[#050505] text-white" style={viewport}>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.08),transparent_36%),radial-gradient(circle_at_78%_22%,rgba(80,110,255,0.12),transparent_24%)]" />
       <div className="relative mx-auto flex h-12 w-full max-w-[1600px] items-center justify-between px-4 sm:px-8 lg:px-10">
-        <span className="text-sm text-white/52">Ishant Kumar</span>
-        <div className="flex items-center">{navLinks.map(link=><span key={link.href} className="rounded-full px-4 py-2 text-sm text-white/52">{link.label}</span>)}</div>
+        <span className="font-mono text-sm uppercase text-white/80">Ishant Kumar</span>
+        <div className="flex items-center">{navLinks.map(link=><span key={link.href} className="rounded-full px-4 py-2 text-sm text-white">{link.label}</span>)}</div>
       </div>
       <div className={`relative mx-auto w-full ${article ? "max-w-[1100px]" : "max-w-[1300px]"} px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40`}>
         <div className="border-b border-white/8 pb-14 pt-14 sm:pb-18 sm:pt-20">
-          <div className="-ml-2 mb-6 flex w-fit items-center rounded-full py-2 pl-2 pr-4 text-sm text-white/44"><ChevronLeft size={24} /> Back to {article ? "blogs" : "projects"}</div>
+          <div className="-ml-2 mb-6 flex w-fit items-center rounded-full py-2 pl-2 pr-4 text-sm text-white"><ChevronLeft size={24} /> Back to {article ? "blogs" : "projects"}</div>
           <div className="mt-8 space-y-8">
             <DetailIntroCopy kind={data.kind} title={data.title} summary={data.summary} date={data.date} preview />
             <div className="flex max-w-3xl flex-wrap items-center gap-2">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] sm:h-12 sm:w-12"><Play className="size-4 text-white/72"/></div>
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] sm:h-12 sm:w-12"><Play className="size-4 fill-white text-white"/></div>
               <div className="flex h-11 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 sm:h-12"><AudioLines className="size-4 text-white/40"/><span className="text-[10px] uppercase tracking-[0.14em] text-white/40">Listen</span></div>
+              <div className="flex h-11 items-center gap-5 rounded-full border border-white/10 px-4 sm:h-12"><span className="text-xs text-white/75">Auto — best browser voice</span><ChevronsUpDown className="size-3.5 text-white/40"/></div>
             </div>
             <div className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5"><span className="size-1.5 rounded-full bg-amber-200/70" /><span className="text-[0.65rem] uppercase tracking-[0.32em] text-white/40">{article ? "Post metadata" : "Project metadata"}</span></div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {article ? <>
-                  <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.date||"—"}</p></MetaTile>
+                  <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.published||data.date||"—"}</p></MetaTile>
                   {data.readingTime && <MetaTile icon={Clock} label="Reading time"><p className="text-sm leading-6 text-white/80">{data.readingTime}</p></MetaTile>}
                 </> : <>
                   {data.role && <MetaTile icon={BriefcaseBusiness} label="Role"><p className="text-sm leading-6 text-white/80">{data.role}</p></MetaTile>}
@@ -87,12 +88,22 @@ export function DetailPagePreview({data, viewport}: {data:DetailPreviewData;view
                   {data.published && <MetaTile icon={CalendarRange} label="Published"><p className="text-sm leading-6 text-white/80">{data.published}</p></MetaTile>}
                 </>}
                 {!!data.tags.length && <MetaTile icon={Tags} label="Tags" className="sm:col-span-2"><div className="flex flex-wrap gap-1.5">{data.tags.map((tag,index)=><span key={index} className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-xs leading-none text-white/58">{tag}</span>)}</div></MetaTile>}
+                {data.hasContent && <MetaTile icon={Sparkles} label="Ask AI" className="sm:col-span-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-white/70"><Link2 className="size-3.5"/>Copy link</span>
+                    <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-[11px] text-white/70"><Share2 className="size-3.5"/>Share</span>
+                    <span className="text-[11px] text-white/35">link only</span>
+                  </div>
+                </MetaTile>}
               </div>
             </div>
           </div>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {data.image && <div className="py-12 sm:py-16"><img src={data.image} alt="" loading="lazy" decoding="async" className="w-full rounded-2xl border border-white/10 object-contain" /></div>}
+      </div>
+      <div className="absolute right-7 top-1/2 flex -translate-y-1/2 flex-col items-center gap-3 rounded-full bg-white/[0.055] px-4 py-5">
+        <span className="text-[10px] uppercase tracking-[0.22em] text-white/70 [writing-mode:vertical-rl] rotate-180">{article?"Blog":"Project"}</span><ChevronLeft className="size-4 text-white/65"/>
       </div>
     </div>
   );
