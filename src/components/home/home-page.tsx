@@ -1142,15 +1142,18 @@ export function HomePage({
 
                 <div className="break-inside-avoid">
                   <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                    <img
-                      src="/archive-preview/gif-1.gif"
-                      width={956}
-                      height={956}
-                      loading="lazy"
-                      decoding="async"
-                      alt="Creative archive preview"
-                      className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
+                    <picture className="block">
+                      <source type="image/webp" srcSet="/archive-preview/gif-1.webp" />
+                      <img
+                        src="/archive-preview/gif-1.gif"
+                        width={956}
+                        height={956}
+                        loading="lazy"
+                        decoding="async"
+                        alt="Creative archive preview"
+                        className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      />
+                    </picture>
                   </div>
                 </div>
               </div>
@@ -1205,15 +1208,18 @@ export function HomePage({
 
               <div className="mb-4 break-inside-avoid">
                 <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                  <img
-                    src="/archive-preview/gif-1.gif"
-                    width={956}
-                    height={956}
-                    loading="lazy"
-                    decoding="async"
-                    alt="Creative archive preview"
-                    className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
+                  <picture className="block">
+                    <source type="image/webp" srcSet="/archive-preview/gif-1.webp" />
+                    <img
+                      src="/archive-preview/gif-1.gif"
+                      width={956}
+                      height={956}
+                      loading="lazy"
+                      decoding="async"
+                      alt="Creative archive preview"
+                      className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
+                  </picture>
                 </div>
               </div>
 
