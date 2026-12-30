@@ -108,7 +108,12 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
             ) : null}
             <p className={cn("mt-3 break-words text-sm leading-6 text-white/56", featured && "sm:text-lg sm:leading-8")}>{summary}</p>
           </div>
-          {featured ? <div className="mt-auto">{supportingMeta}{tags}</div> : null}
+          {featured ? (
+            <div data-featured-card-footer className="mt-auto flex min-w-0 items-end gap-3">
+              <div data-featured-card-metadata className="min-w-0 flex-1">{supportingMeta}{tags}</div>
+              {entry.status==="published" ? <span data-featured-listen-slot aria-hidden="true" className="size-10 shrink-0" /> : null}
+            </div>
+          ) : null}
         </div>
       </div>
       {!featured && (supportingMeta || tags) ? (
@@ -116,5 +121,5 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
       ) : null}
     </Link>
   );
-  return entry.status==="published" ? <ListenCard href={href} title={entry.title}>{card}</ListenCard> : card;
+  return entry.status==="published" ? <ListenCard href={href} title={entry.title} featured={featured}>{card}</ListenCard> : card;
 }

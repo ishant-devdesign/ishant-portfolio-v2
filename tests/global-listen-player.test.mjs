@@ -14,13 +14,14 @@ test("shared reader fetches only on play and preserves playback across routes",a
  import {ReaderProvider,useSiteReader} from "@/components/reader/reader-provider";
  import {PersistentReaderDock} from "@/components/reader/persistent-reader-dock";
  import {ListenCard} from "@/components/reader/listen-card";
+ import {CustomCursor} from "@/components/motion/custom-cursor";
  import {ArticleReader} from "@/components/reader/article-reader";
  import {usePathname} from "next/navigation";
  function Detail({href}) {
   const ref=useRef(null);
   return <main ref={ref} data-detail-ready={href}><h1 data-tts-read>{href==="/blogs/a"?"First article":"Second article"}</h1><p data-tts-read>{href==="/blogs/a"?"First full paragraph. This is a second sentence with a few additional words that should appear only when speech reaches it.":"Second full paragraph."}</p><ArticleReader containerRef={ref} href={href} title={href==="/blogs/a"?"First article":"Second article"} estimatedMinutes={1}/><section data-tts-read-root><p>Body text.</p></section></main>
  }
- function App(){const path=usePathname();return <ReaderProvider><nav><button onClick={()=>window.go("/")}>Home</button><button onClick={()=>window.go("/blogs/a")}>First</button><button onClick={()=>window.go("/blogs/b")}>Second</button></nav>{path==="/"?<div className="mx-auto w-full max-w-[350px]"><ListenCard href="/blogs/a" title="First article"><a href="/blogs/a" className="block h-60 rounded-xl border">First article</a></ListenCard></div>:<Detail href={path}/>}<PersistentReaderDock/></ReaderProvider>}
+ function App(){const path=usePathname();return <ReaderProvider><nav><button onClick={()=>window.go("/")}>Home</button><button onClick={()=>window.go("/blogs/a")}>First</button><button onClick={()=>window.go("/blogs/b")}>Second</button></nav>{path==="/"?<div className="mx-auto w-full max-w-[350px]"><ListenCard href="/blogs/a" title="First article"><a href="/blogs/a" className="block h-60 rounded-xl border">First article</a></ListenCard></div>:<Detail href={path}/>}<PersistentReaderDock/><CustomCursor/></ReaderProvider>}
  createRoot(document.getElementById("root")).render(<App/>)
  `,resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,format:"iife",jsx:"automatic",
  plugins:[{name:"router",setup(p){
@@ -81,7 +82,14 @@ test("shared reader fetches only on play and preserves playback across routes",a
   await page.waitForFunction(()=>window.spoken.length===1);
   assert.equal(fetches,1);assert.equal(await page.evaluate(()=>window.bad),undefined);
   assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First article");
-  await dock.getByRole("link",{name:/click to return to source/i}).hover();
+  const returnLink=dock.getByRole("link",{name:/click to return to source/i});
+  await returnLink.hover();
+  const returnBox=await returnLink.boundingBox(),headerBox=await page.locator("[data-reader-transcript]").boundingBox();
+  assert.ok(returnBox&&headerBox&&returnBox.width<headerBox.width/2,"return link uses fit width, not the full row");
+  await page.waitForFunction(()=>{
+    const r=document.querySelector("[data-custom-cursor-ring]")?.getBoundingClientRect(),a=document.querySelector('a[data-cursor="Return to source"]')?.getBoundingClientRect();
+    return r&&a&&Math.abs(r.width-a.width)<2&&Math.abs(r.height-a.height)<2;
+  });
   await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("[data-reader-transcript] [role=tooltip]")).opacity)>0.9);
   assert.equal(await dock.getByRole("tooltip").innerText(),"Click to return to source");
   await dock.getByRole("button",{name:"Collapse transcript"}).click();
@@ -98,6 +106,21 @@ test("shared reader fetches only on play and preserves playback across routes",a
   await page.waitForFunction(()=>window.spoken.length===2);
   assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First full paragraph.");
   const track=page.locator("[data-reader-timeline-fill]");
+  const range=dock.getByRole("slider",{name:"Reading progress"});
+  await range.hover();
+  await page.waitForFunction(()=>{
+    const ring=document.querySelector("[data-custom-cursor-ring]"),pill=document.querySelector("[data-reader-progress-pill]");
+    if(!ring||!pill)return false;const r=ring.getBoundingClientRect(),p=pill.getBoundingClientRect();
+    return Math.abs(r.width-p.width)<2&&Math.abs(r.height-p.height)<2&&Math.abs(r.x-p.x)<2&&Math.abs(r.y-p.y)<2;
+  });
+  const dot=await page.locator("[data-custom-cursor-dot]").boundingBox(),trackBox=await range.boundingBox();
+  assert.ok(dot&&trackBox&&Math.abs(dot.x+dot.width/2-trackBox.x-trackBox.width/2)<2,"inner dot follows the timeline pointer");
+  const speed=dock.getByRole("button",{name:"Playback speed"});await speed.hover();
+  await page.waitForFunction(()=>{
+    const r=document.querySelector("[data-custom-cursor-ring]")?.getBoundingClientRect(),b=document.querySelector('button[aria-label="Playback speed"]')?.getBoundingClientRect();
+    return r&&b&&Math.abs(r.width-b.width)<2&&Math.abs(r.height-b.height)<2;
+  });
+
   assert.ok((await track.evaluate(el=>parseFloat(getComputedStyle(el).borderTopLeftRadius)))>0,"timeline fill has round corners");
   await page.evaluate(()=>window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("second")}));
   await page.waitForFunction(()=>document.querySelector("[data-reader-caption] mark")?.textContent==="second");
@@ -154,7 +177,7 @@ test("shared reader fetches only on play and preserves playback across routes",a
   assert.ok(dockBox&&timelineBox&&stopBox&&stopBox.x+stopBox.width<=390&&timelineBox.width>=32,"controls fit on mobile");
   if(process.env.LISTEN_SCREENSHOTS)await page.screenshot({path:process.env.LISTEN_SCREENSHOTS+"/mobile-dock.png"});
   await dock.getByRole("button",{name:"Minimize audio player"}).click();await mini.waitFor();
-  const miniBox=await mini.boundingBox();assert.ok(miniBox&&miniBox.x<30&&miniBox.y>780,"mobile player sits in lower-left");
+  const miniBox=await mini.boundingBox();assert.ok(miniBox&&miniBox.x<30&&miniBox.y>760&&miniBox.y+miniBox.height<=844,"mobile player sits in lower-left");
   await mini.click();await dock.waitFor();
   await dock.getByRole("button",{name:"Stop and close reader"}).click();
  }finally{await browser.close()}

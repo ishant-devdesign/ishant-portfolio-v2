@@ -50,6 +50,8 @@ async function bundle(before = false) {
           "next/link": 'import React from "react"; export default function Link({href, children, ...props}) {return <a href={typeof href==="string"?href:"#"} {...props}>{children}</a>}',
           "next/image": 'import React from "react"; export default function Image({fill, priority, ...props}) {return <img {...props}/>}',
           "@/components/admin/admin-session-provider": 'export function useAdminSession(){const admin=new URLSearchParams(location.search).has("admin");return {isAllowedAdmin:admin, viewMode:admin?"admin":"public"}}',
+          "./reader-provider": 'export function useListenMenu(){return {source:null,sessionActive:false,loading:false,browserVoices:[],start(){},toggle(){}}}',
+          "@/components/reader/reader-provider": 'export function useListenMenu(){return {source:null,sessionActive:false,loading:false,browserVoices:[],start(){},toggle(){}}}',
           "@/components/motion/experience-provider": 'export function useExperience(){return {introComplete:true, loaderWasVisible:false}}',
           "@/components/motion/reveal-in-view": 'import React from "react"; export function RevealInView({children,className}){return <div className={className}>{children}</div>}',
           "@/components/nav/side-nav-rail": 'export function SideNavRail(){return null}',
@@ -129,6 +131,15 @@ test("preview cards retain color, metadata, keyboard/touch accessibility and res
             assert.ok(Math.abs(imageBox.y-cardBox.y-(width>=640?17:13))<=2,"Featured image reaches the top inner padding");
             if(width>=1024) assert.ok(meta.x>=imageBox.x+imageBox.width,"Desktop featured date is in the right text column");
             else assert.ok(meta.y>=imageBox.y+imageBox.height,"Mobile covered featured date follows image");
+            const slot=await card.locator("[data-featured-listen-slot]").boundingBox();
+            const metadata=await card.locator("[data-featured-card-metadata]").boundingBox();
+            const footer=await card.locator("[data-featured-card-footer]").boundingBox();
+            const button=await card.locator("xpath=../button[@data-listen-card-trigger]").boundingBox();
+            assert.ok(slot&&metadata&&footer&&button);
+            assert.ok(Math.abs(slot.width-40)<=1&&Math.abs(button.width-40)<=1,"featured Listen uses only a 40px slot");
+            assert.ok(Math.abs(slot.x-button.x)<=2&&Math.abs(slot.y-button.y)<=2,"Listen is flush with its reserved metadata row: "+JSON.stringify({slot,button,cardBox,footer}));
+            assert.ok(Math.abs(metadata.width+slot.width+12-footer.width)<=2,"metadata takes all remaining row width");
+            assert.ok(Math.abs(await card.evaluate(el=>parseFloat(getComputedStyle(el).paddingBottom))-(width>=640?16:12))<=1,"no additional featured card bottom padding");
           }
           if(width===1440) {
             const scale=()=>img.evaluate(el=>Number.parseFloat(getComputedStyle(el).scale)||1);
