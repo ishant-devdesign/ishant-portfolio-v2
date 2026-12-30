@@ -95,8 +95,58 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
     await page.getByRole("button",{name:"Mobile viewport"}).click();
     assert.ok(await page.locator("iframe").evaluate(el=>el.clientWidth)<=390);
     await page.getByRole("button",{name:"Desktop viewport"}).click();
-    await page.getByRole("slider",{name:"Preview height"}).fill("400");
+    const heightSlider = page.getByRole("slider",{name:"Preview height"});
+    await heightSlider.scrollIntoViewIfNeeded();
+    await heightSlider.fill("400");
     assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),400);
+    assert.equal(await heightSlider.getAttribute("aria-valuetext"),"400 pixels");
+    const styles = await heightSlider.evaluate(el => {
+      const css = getComputedStyle(el);
+      return {appearance: css.appearance, cursor: css.cursor, height: css.height, fill: css.getPropertyValue("--height-fill")};
+    });
+    assert.equal(styles.appearance, "none");
+    assert.equal(styles.cursor, "grab");
+    assert.ok(parseFloat(styles.height) >= 32);
+    assert.match(styles.fill, /44\.4/);
+    assert.match(css, /\.code-lab-height-range::?-webkit-slider-runnable-track/);
+    assert.match(css, /\.code-lab-height-range::?-webkit-slider-thumb/);
+    assert.match(css, /radial-gradient\(circle,\s*(?:#fff|white)/);
+    const rectBefore = await heightSlider.boundingBox();
+    await heightSlider.focus();
+    await heightSlider.press("ArrowRight");
+    assert.equal(await heightSlider.inputValue(),"420");
+    assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),420);
+    assert.equal(await heightSlider.evaluate(el=>getComputedStyle(el).outlineStyle),"solid");
+    let rectAfter = await heightSlider.boundingBox();
+    assert.ok(Math.abs(rectAfter.y - rectBefore.y) <= 1, "height slider stays vertically stable when resized with the keyboard");
+    // Real pointer drag: the range must not move below the changing iframe, nor
+    // should the cursor have to chase the controller during the gesture.
+    const thumbX = rectAfter.x+9+(rectAfter.width-18)*(420-160)/(700-160);
+    const thumbY = rectAfter.y+rectAfter.height/2;
+    await page.mouse.move(thumbX,thumbY);
+    await page.mouse.down();
+    await page.mouse.move(rectAfter.x+rectAfter.width-12,thumbY,{steps:8});
+    assert.equal(await heightSlider.evaluate(el=>getComputedStyle(el).cursor),"grabbing");
+    assert.ok(Number(await heightSlider.inputValue()) >= 660);
+    assert.ok(Math.abs((await heightSlider.boundingBox()).y - rectAfter.y)<=1,"height slider stays put during a real drag");
+    await page.mouse.up();
+    await heightSlider.press("Home");
+    assert.equal(await heightSlider.inputValue(),"160");
+    assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),160);
+    await heightSlider.press("End");
+    assert.equal(await heightSlider.inputValue(),"700");
+    assert.equal(await page.locator("iframe").evaluate(el=>el.clientHeight),700);
+    // Admin Split collapses to stacked on small screens; the editor height also
+    // changes there. The shared toolbar is intentionally above both panes.
+    await page.setViewportSize({width:390,height:844});
+    await heightSlider.scrollIntoViewIfNeeded();
+    const mobileBefore = await heightSlider.boundingBox();
+    await heightSlider.press("Home");
+    const mobileAfter = await heightSlider.boundingBox();
+    assert.ok(Math.abs(mobileAfter.y-mobileBefore.y)<=1,"slider is stable in the stacked mobile editor");
+    assert.ok(mobileAfter.x >= 0 && mobileAfter.x+mobileAfter.width <= 390);
+    await page.setViewportSize({width:1280,height:1000});
+    await heightSlider.fill("400");
     await page.getByTitle("Run or reset preview").click();
     await page.frameLocator("iframe").getByRole("button",{name:"Count: 0"}).waitFor();
     await page.getByRole("button",{name:"Public view"}).click();
