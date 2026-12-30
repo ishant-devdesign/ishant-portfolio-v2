@@ -168,6 +168,8 @@ function BlogDetailEditor({
       <SideNavRail sections={sections} />
       <main
         ref={articleRef}
+        data-detail-layout
+        tabIndex={-1}
         data-detail-ready={!isEditing && !isNew && blog.status === "published" ? `/blogs/${blog.slug}` : undefined}
         className="mx-auto w-full max-w-[1100px] px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40"
       >
@@ -234,6 +236,7 @@ function BlogDetailEditor({
 
         <section
           id="intro"
+          data-detail-intro
           className="scroll-mt-28 border-b border-white/8 pb-14 pt-14 sm:pb-18 sm:pt-20"
         >
           <Link
@@ -273,7 +276,7 @@ function BlogDetailEditor({
               </>
             )}
 
-            <div className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
+            <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5">
                 <span className="inline-block size-1.5 rounded-full bg-amber-200/70" />
                 <p className="text-[0.65rem] uppercase tracking-[0.32em] text-white/40">
@@ -359,8 +362,8 @@ function BlogDetailEditor({
           </div>
         </section>
 
-        {hasCover ? <section id="cover" className="scroll-mt-28 py-12 sm:py-16">
-          <RevealInView>
+        {hasCover ? <section id="cover" data-detail-cover className="scroll-mt-28 py-12 sm:py-16">
+          <RevealInView instantOnDetailLanding={!isEditing&&!isNew? `/blogs/${blog.slug}`:undefined}>
             <HeroMediaPreview
               image={blog.heroImage}
               title={blog.title}

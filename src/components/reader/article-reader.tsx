@@ -452,7 +452,7 @@ export function ArticleReader({
   return (
     <>
       {/* ------------------------------- Inline bar ------------------------------ */}
-      <div className="flex max-w-3xl flex-wrap items-center gap-2">
+      <div data-detail-reader className="flex max-w-3xl flex-wrap items-center gap-2">
         {playPill}
 
         <div className={cn(pillClass, "h-11 min-w-0 px-3.5 sm:h-12")}>

@@ -2,15 +2,17 @@ export function HeroMediaPreview({
   image,
   title,
   subtitle,
+  miniature = false,
 }: {
   image: string;
   title: string;
   subtitle?: string;
+  miniature?: boolean;
 }) {
   if (image) {
     return (
       <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-black/20">
-        <img src={image} alt={title} className="h-full min-h-[260px] w-full object-cover" />
+        <img src={image} alt={miniature?"":title} loading={miniature?"lazy":undefined} decoding={miniature?"async":undefined} className="h-full min-h-[260px] w-full object-cover" />
       </div>
     );
   }

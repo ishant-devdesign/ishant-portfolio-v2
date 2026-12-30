@@ -14,9 +14,10 @@ export function DetailIntroCopy({
   return <>
     {!article && <p className="text-[0.66rem] uppercase tracking-[0.36em] text-white/30">{date}</p>}
     <Heading
+      data-detail-title
       data-tts-read={preview ? undefined : true}
       className={`font-heading ${article ? "" : "mt-4 "}max-w-5xl text-balance text-5xl leading-none text-white sm:text-7xl`}
     >{title}</Heading>
-    <p data-tts-read={preview ? undefined : true} className={`${article ? "" : "mt-6 "}max-w-3xl text-balance text-lg leading-8 text-white/58`}>{summary}</p>
+    <p data-detail-summary data-tts-read={preview ? undefined : true} className={`${article ? "" : "mt-6 "}max-w-3xl text-balance text-lg leading-8 text-white/58`}>{summary}</p>
   </>;
 }
