@@ -1,5 +1,6 @@
 "use client";
 
+import {headingDropdownTriggerClass,headingDropdownMenuClass,headingDropdownOptionClass} from "@/components/ui/dropdown-chrome";
 import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -645,7 +646,7 @@ function BlockEditorContent({
                     ) || 0,
                   );
                 }}
-                className="h-11 flex w-full items-center justify-between gap-2 rounded-full bg-white/[0.06] hover:bg-white/[0.1] px-4 text-xs font-semibold text-white transition-all select-none"
+                className={headingDropdownTriggerClass}
               >
                 <span>{headingLabel}</span>
                 <ChevronsUpDown className="size-3.5 text-white/50" />
@@ -685,7 +686,7 @@ function BlockEditorContent({
                           duration: 0.18,
                           ease: [0.22, 1, 0.36, 1],
                         }}
-                        className="fixed z-[9999] pointer-events-auto min-w-[160px] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#181818] p-1.5 backdrop-blur-[20px] shadow-[0_20px_50px_rgba(0,0,0,0.8),0_0_0_1px_rgba(255,255,255,0.06)_inset]"
+                        className={cn("fixed z-[9999] pointer-events-auto min-w-[160px]",headingDropdownMenuClass)}
                         style={{
                           top: headingCoords.top,
                           left: headingCoords.left,
@@ -718,7 +719,7 @@ function BlockEditorContent({
                               setOpenHeadingMenu(null);
                             }}
                             className={cn(
-                              "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors select-none",
+                              headingDropdownOptionClass,
                               headingHighlightedIndex === index
                                 ? "bg-white/10 text-white"
                                 : "text-white/70 hover:bg-white/[0.04] hover:text-white",

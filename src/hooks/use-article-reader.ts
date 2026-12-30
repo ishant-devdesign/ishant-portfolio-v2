@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   buildReadingModel,
+  getReaderCaption,
+  type ReaderCaption,
   type ReadingModel,
 } from "@/lib/reader/reading-model";
 import {
@@ -66,6 +68,8 @@ export function useArticleReader({ containerRef }: Props) {
   );
   const [currentLabel, setCurrentLabel] = useState("");
   const [currentText, setCurrentText] = useState("");
+  const [caption,setCaption]=useState<ReaderCaption|null>(null);
+  const currentWordIndexRef=useRef(0);
   const [processing, setProcessing] = useState<{
     done: number;
     total: number;
@@ -288,10 +292,18 @@ export function useArticleReader({ containerRef }: Props) {
     if (speechSupported()) speechSynthesis.cancel();
   }, []);
 
+  const updateCaption=useCallback((segIdx:number,wordIdx:number)=>{
+    const segment=modelRef.current?.segments[segIdx];
+    if(!segment)return;
+    currentWordIndexRef.current=Math.max(0,Math.min(segment.words.length-1,wordIdx));
+    const next=getReaderCaption(segment,wordIdx);
+    setCaption(previous=>previous?.text===next?.text&&previous?.wordStart===next?.wordStart&&previous?.wordEnd===next?.wordEnd?previous:next);
+  },[]);
   const markWordsDone = useCallback((segIdx: number, wordIdx: number) => {
     const prefix = wordPrefixRef.current[segIdx] ?? 0;
     setWordsDone(prefix + wordIdx);
-  }, []);
+    updateCaption(segIdx,wordIdx);
+  }, [updateCaption]);
 
   function resolveWordIndexForOffset(
     segment: ReadingModel["segments"][number],
@@ -354,6 +366,7 @@ export function useArticleReader({ containerRef }: Props) {
       setWordsDone(0);
       setNotice(null);
       setCurrentText("");
+      setCaption(null);
       clearReaderHighlights();
       clearKokoroCaches();
       modelRef.current=null;containerRef.current=null;wordPrefixRef.current=[];
@@ -367,11 +380,11 @@ export function useArticleReader({ containerRef }: Props) {
     setSegmentIndex(segIdx);
     // Move the bar to the segment start immediately — skip/seek must be
     // reflected now, not when the first word/audio callback eventually fires.
-    markWordsDone(segIdx, 0);
+    markWordsDone(segIdx, engineRef.current==="browser"?Math.max(0,resolveWordIndexForOffset(segment,offset)):0);
     setCurrentLabel(segment.text.trim().slice(0, 64));
     setCurrentText(segment.text);
     if(segment.element.isConnected){
-      setSegmentHighlight(segment.element);
+      setSegmentHighlight(engineRef.current==="kokoro"?null:segment.element);
       // Scroll only inside the article being read, never on another route.
       segment.element.scrollIntoView({ behavior: "smooth", block: "center" });
     }else{clearReaderHighlights();}
@@ -432,12 +445,17 @@ export function useArticleReader({ containerRef }: Props) {
           if (activeSourceRef.current !== source) return; // manual stop/jump
           if (sessionRef.current !== session) return;
           activeSourceRef.current = null;
+          stopProgressTicker();
           const prefix = wordPrefixRef.current[segIdx] ?? 0;
           setWordsDone(prefix + segment.words.length);
           playSegment(segIdx + 1, 0, session);
         };
 
         source.start(0, safeOffset);
+        const firstIndex=Math.min(segment.words.length-1,Math.floor(safeOffset/buffer.duration*segment.words.length));
+        updateCaption(segIdx,firstIndex);
+        const firstWord=modelRef.current?.segments[segIdx]?.words[firstIndex];
+        if(firstWord?.range.startContainer.isConnected)setWordHighlight(firstWord.range);
 
         // No word events exist for AI audio — crawl the bar within the
         // segment by approximating word progress from the audio clock.
@@ -461,10 +479,14 @@ export function useArticleReader({ containerRef }: Props) {
               (sourceOffsetRef.current + elapsedSeconds) / buffer.duration,
             ),
           );
-          const target =
-            (wordPrefixRef.current[segIdx] ?? 0) +
-            Math.floor(fraction * segmentWords);
+          const estimatedIndex=Math.min(segmentWords-1,Math.floor(fraction*segmentWords));
+          const target=(wordPrefixRef.current[segIdx]??0)+estimatedIndex;
           setWordsDone((previous) => (target > previous ? target : previous));
+          if(currentWordIndexRef.current!==estimatedIndex){
+            updateCaption(segIdx,estimatedIndex);
+            const word=modelRef.current?.segments[segIdx]?.words[estimatedIndex];
+            if(word?.range.startContainer.isConnected)setWordHighlight(word.range);
+          }
         }, 250);
 
         // One passage ahead, after current playback has started. The
@@ -670,6 +692,7 @@ export function useArticleReader({ containerRef }: Props) {
     setWordsDone(0);
     setCurrentLabel("");
     setCurrentText("");
+    setCaption(null);
     setNotice(null);
     setProcessing(null);
     setStatus("idle");
@@ -701,11 +724,9 @@ export function useArticleReader({ containerRef }: Props) {
     containerRef.current=container;
     const segment=next.segments[cursorRef.current.segment];
     if(segment?.element.isConnected){
-      setSegmentHighlight(segment.element);
-      if(engineRef.current==="browser"){
-        const index=resolveWordIndexForOffset(segment,cursorRef.current.offset);
-        setWordHighlight(segment.words[index]?.range??null);
-      }
+      setSegmentHighlight(engineRef.current==="kokoro"?null:segment.element);
+      const index=engineRef.current==="browser"?resolveWordIndexForOffset(segment,cursorRef.current.offset):currentWordIndexRef.current;
+      setWordHighlight(segment.words[index]?.range??null);
     }
   }
 
@@ -875,6 +896,7 @@ export function useArticleReader({ containerRef }: Props) {
     notice,
     currentLabel,
     currentText,
+    caption,
     startFrom,
     rebind,
     primeAudio: ensureAudioContextRunning,
