@@ -64,6 +64,7 @@ export function useArticleReader({ containerRef }: Props) {
     [],
   );
   const [currentLabel, setCurrentLabel] = useState("");
+  const [currentText, setCurrentText] = useState("");
   const [processing, setProcessing] = useState<{
     done: number;
     total: number;
@@ -91,6 +92,7 @@ export function useArticleReader({ containerRef }: Props) {
 
   // Caches for the AI engine
   const wavCacheRef = useRef<Map<number, ArrayBuffer>>(new Map());
+  const cacheGenerationRef=useRef(0);
   const decodedCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const inFlightSynthRef = useRef<Map<number, Promise<ArrayBuffer>>>(new Map());
 
@@ -225,16 +227,18 @@ export function useArticleReader({ containerRef }: Props) {
     const model = modelRef.current;
     if (!model) throw new Error("kokoro-not-ready");
 
+    const generation=cacheGenerationRef.current;
     const promise = synthesizeSpeech(
       model.segments[index].spokenText.trim(),
       voiceKeyRef.current as KokoroVoiceId,
     )
       .then((wav) => {
+        if(cacheGenerationRef.current!==generation)throw new Error("stale-audio-source");
         cache.set(index, wav);
         return wav;
       })
       .finally(() => {
-        inFlightSynthRef.current.delete(index);
+        if(inFlightSynthRef.current.get(index)===promise)inFlightSynthRef.current.delete(index);
       });
 
     inFlightSynthRef.current.set(index, promise);
@@ -256,13 +260,16 @@ export function useArticleReader({ containerRef }: Props) {
     const ctx = audioCtxRef.current;
     if (!ctx) return Promise.reject(new Error("audio-context-missing"));
     // decodeAudioData detaches its input — pass a copy so the cache survives.
+    const generation=cacheGenerationRef.current;
     return ctx.decodeAudioData(wav.slice(0)).then((buffer) => {
+      if(cacheGenerationRef.current!==generation)throw new Error("stale-audio-source");
       decodedCacheRef.current.set(index, buffer);
       return buffer;
     });
   }
 
   function clearKokoroCaches() {
+    cacheGenerationRef.current+=1;
     wavCacheRef.current.clear();
     decodedCacheRef.current.clear();
     inFlightSynthRef.current.clear();
@@ -337,6 +344,7 @@ export function useArticleReader({ containerRef }: Props) {
       setSegmentIndex(0);
       setWordsDone(0);
       setNotice(null);
+      setCurrentText("");
       clearReaderHighlights();
       setStatus("idle");
       return;
@@ -349,10 +357,12 @@ export function useArticleReader({ containerRef }: Props) {
     // reflected now, not when the first word/audio callback eventually fires.
     markWordsDone(segIdx, 0);
     setCurrentLabel(segment.text.trim().slice(0, 64));
-    setSegmentHighlight(segment.element);
-
-    // Keep the current paragraph in view while reading
-    segment.element.scrollIntoView({ behavior: "smooth", block: "center" });
+    setCurrentText(segment.text);
+    if(segment.element.isConnected){
+      setSegmentHighlight(segment.element);
+      // Scroll only inside the article being read, never on another route.
+      segment.element.scrollIntoView({ behavior: "smooth", block: "center" });
+    }else{clearReaderHighlights();}
 
     if (engineRef.current === "kokoro") {
       setWordHighlight(null);
@@ -447,7 +457,7 @@ export function useArticleReader({ containerRef }: Props) {
     }
 
     // Browser speechSynthesis engine — word-level highlighting via boundary events
-    if (!speechSupported()) return;
+    if (!speechSupported()) {setNotice("Browser speech is unavailable. Choose an AI voice instead.");setStatus("error");return;}
     const spokenOffset = segment.rawToSpokenOffset(offset);
     const utterance = new SpeechSynthesisUtterance(
       segment.spokenText.slice(spokenOffset),
@@ -466,7 +476,8 @@ export function useArticleReader({ containerRef }: Props) {
       if (wordIdx === -1) return;
       const word = segment.words[wordIdx];
       cursorRef.current = { segment: segIdx, offset: word.start };
-      setWordHighlight(word.range);
+      const liveWord=modelRef.current?.segments[segIdx]?.words[wordIdx];
+      if(liveWord?.range.startContainer.isConnected)setWordHighlight(liveWord.range);
       markWordsDone(segIdx, wordIdx);
     };
 
@@ -520,6 +531,7 @@ export function useArticleReader({ containerRef }: Props) {
         try {
           await synthSegment(i);
         } catch {
+          if(sessionRef.current!==session)return false;
           setProcessing(null);
           setNotice("The AI voice failed while converting the article.");
           setStatus("error");
@@ -551,6 +563,7 @@ export function useArticleReader({ containerRef }: Props) {
     const model = ensureModel();
     if (!model) {
       setNotice("Nothing readable found on this page.");
+      setStatus("error");
       return;
     }
     setNotice(null);
@@ -559,12 +572,15 @@ export function useArticleReader({ containerRef }: Props) {
     // Warm the AudioContext while the click gesture is still fresh.
     if (engineRef.current === "kokoro") void ensureAudioContextRunning();
 
+    const session = ++sessionRef.current;
     const begin = async () => {
       if (engineRef.current === "kokoro" && !kokoroReadyRef.current) {
         setStatus("loading-voice");
         try {
           await loadKokoro();
+          if(sessionRef.current!==session)return;
         } catch {
+          if(sessionRef.current!==session)return;
           setNotice("AI voice unavailable — using the browser voice instead.");
           engineRef.current = "browser";
           setEngine("browser");
@@ -573,7 +589,7 @@ export function useArticleReader({ containerRef }: Props) {
         }
       }
 
-      const session = ++sessionRef.current;
+      if(sessionRef.current!==session)return;
       cursorRef.current = { segment: 0, offset: 0 };
       setWordsDone(0);
 
@@ -644,9 +660,44 @@ export function useArticleReader({ containerRef }: Props) {
     setSegmentIndex(0);
     setWordsDone(0);
     setCurrentLabel("");
+    setCurrentText("");
     setNotice(null);
     setProcessing(null);
     setStatus("idle");
+  }
+
+  function startFrom(container: HTMLElement, key: string) {
+    stop();
+    containerRef.current = container;
+    modelRef.current = null;
+    wordPrefixRef.current = [];
+    setTotalWords(0);
+    setSegmentCount(0);
+    voiceKeyRef.current = key;
+    engineRef.current = isKokoroVoiceKey(key) ? "kokoro" : "browser";
+    setVoiceKey(key);
+    setEngine(engineRef.current);
+    start();
+  }
+
+  // Reattach live highlighting when the playing article is revisited;
+  // do not restart the utterance or audio buffer. Refuse mismatched edits.
+  function rebind(container: HTMLElement) {
+    const previous=modelRef.current;
+    if(!previous)return;
+    const next=buildReadingModel(container);
+    if(next.segments.length!==previous.segments.length ||
+      next.segments.some((segment,i)=>segment.text!==previous.segments[i].text))return;
+    modelRef.current=next;
+    containerRef.current=container;
+    const segment=next.segments[cursorRef.current.segment];
+    if(segment?.element.isConnected){
+      setSegmentHighlight(segment.element);
+      if(engineRef.current==="browser"){
+        const index=resolveWordIndexForOffset(segment,cursorRef.current.offset);
+        setWordHighlight(segment.words[index]?.range??null);
+      }
+    }
   }
 
   function jumpToSegment(index: number) {
@@ -817,6 +868,10 @@ export function useArticleReader({ containerRef }: Props) {
     modelPct,
     notice,
     currentLabel,
+    currentText,
+    startFrom,
+    rebind,
+    primeAudio: ensureAudioContextRunning,
     browserVoices,
     speechAvailable: speechSupported(),
     highlightCapable,

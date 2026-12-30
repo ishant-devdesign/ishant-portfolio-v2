@@ -1,5 +1,6 @@
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
+import { ListenCard } from "@/components/reader/listen-card";
 
 /** End-of-article "continue" panel — shares the metadata/featured-card chrome. */
 export function NextEntryCard({
@@ -26,6 +27,7 @@ export function NextEntryCard({
     (previewType === "blog" ? "Continue reading" : "Open case study");
 
   return (
+    <ListenCard href={href} title={title}>
     <Link
       href={href}
       className="group relative block overflow-hidden rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] outline-none transition-[border-color,background-color] duration-500 ease-out hover:border-white/18 hover:bg-white/[0.03] focus-visible:border-white/28 focus-visible:ring-2 focus-visible:ring-white/16"
@@ -81,5 +83,6 @@ export function NextEntryCard({
         </div>
       </div>
     </Link>
+    </ListenCard>
   );
 }

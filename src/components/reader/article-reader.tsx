@@ -8,17 +8,16 @@ import {
   Loader2,
   Pause,
   Play,
-  SkipBack,
-  SkipForward,
   Sparkles,
-  X,
 } from "lucide-react";
-import { AUTO_VOICE_KEY, useArticleReader } from "@/hooks/use-article-reader";
+import { AUTO_VOICE_KEY } from "@/hooks/use-article-reader";
 import {
   KOKORO_VOICES,
   synthesizeSpeech,
   type KokoroVoiceId,
 } from "@/lib/reader/kokoro";
+import { useSiteReader } from "./reader-provider";
+import { buildReadingModel } from "@/lib/reader/reading-model";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -37,12 +36,30 @@ const VOICE_PREVIEW_TEXT =
   "Good design makes complex products feel clear, calm, and easy to use.";
 
 export function ArticleReader({
-  containerRef,
+  containerRef, href, title,
 }: {
   containerRef: React.RefObject<HTMLElement | null>;
+  href: string;
+  title: string;
 }) {
-  const reader = useArticleReader({ containerRef });
-  const progressTrackRef = useRef<HTMLDivElement>(null);
+  const site=useSiteReader();
+  const reader=site.reader;
+  const sameSource=site.source?.href===href;
+  const [pendingVoice,setPendingVoice]=useState(AUTO_VOICE_KEY);
+  const [articleMinutes,setArticleMinutes]=useState(0);
+  const browserPreviewRef=useRef(false);
+  const register=site.register;
+  useEffect(()=>{
+    const container=containerRef.current;
+    if(!container)return;
+    return register(href,container);
+  },[href,containerRef,register]);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>{
+      if(containerRef.current)setArticleMinutes(Math.max(1,Math.round(buildReadingModel(containerRef.current).totalWords/165)));
+    },200);
+    return()=>window.clearTimeout(timer);
+  },[href,containerRef]);
   const [aiNoticeOpen, setAiNoticeOpen] = useState(false);
   const [previewingVoiceKey, setPreviewingVoiceKey] = useState<string | null>(
     null,
@@ -66,34 +83,32 @@ export function ArticleReader({
   }, [aiNoticeOpen]);
 
   const {
-    status,
+    status: globalStatus,
     engine,
-    voiceKey,
-    rate,
+    voiceKey: globalVoiceKey,
     processing,
-    progress,
     minutesLeft,
-    totalMinutes,
+    totalMinutes: globalMinutes,
     modelPct,
     notice,
     browserVoices,
     speechAvailable,
-    playing,
-    sessionActive,
+    playing: globalPlaying,
+    sessionActive: globalSessionActive,
     toggle,
-    stop,
-    next,
-    prev,
-    seekToPercent,
-    cycleRate,
     selectVoice,
-    currentLabel,
   } = reader;
 
-  const busy = status === "loading-voice" || status === "processing";
+  const status=sameSource?globalStatus:"idle";
+  const playing=sameSource&&globalPlaying;
+  const sessionActive=globalSessionActive||site.loading;
+  const voiceKey=sameSource&&sessionActive?globalVoiceKey:pendingVoice;
+  const totalMinutes=sameSource&&globalMinutes?globalMinutes:articleMinutes;
+  const busy = sameSource&&(site.loading||status === "loading-voice" || status === "processing");
 
   const clearPreviewAudioPlayback = useCallback(() => {
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    if (browserPreviewRef.current && typeof window !== "undefined" && "speechSynthesis" in window) {
+      browserPreviewRef.current=false;
       window.speechSynthesis.cancel();
     }
 
@@ -197,7 +212,8 @@ export function ArticleReader({
         utterance.onerror = () => failPreview();
 
         setPreviewingVoiceKey(value);
-        window.speechSynthesis.speak(utterance);
+        browserPreviewRef.current=true;
+      window.speechSynthesis.speak(utterance);
       } catch {
         failPreview();
       }
@@ -221,7 +237,10 @@ export function ArticleReader({
 
   const handleToggle = () => {
     stopVoicePreview();
-    toggle();
+    if(sameSource&&site.loading){site.stop();return;}
+    if(sameSource&&globalSessionActive){toggle();return;}
+    const container=containerRef.current;
+    if(container)site.start({href,title,container},pendingVoice);
   };
 
   const handleVoiceMenuOpenChange = useCallback(
@@ -243,7 +262,8 @@ export function ArticleReader({
       aiNoticeSeenRef.current = true;
       setAiNoticeOpen(true);
     }
-    selectVoice(value);
+    setPendingVoice(value);
+    if(sameSource&&globalSessionActive)selectVoice(value);
   };
 
   const voiceOptions = useMemo(() => {
@@ -262,7 +282,7 @@ export function ArticleReader({
   }, [browserVoices, speechAvailable]);
 
   const statusLabel = (() => {
-    if (notice) return notice;
+    if (sameSource && notice) return notice;
     if (status === "loading-voice") {
       return modelPct > 0
         ? `Preparing AI voice… ${modelPct}%`
@@ -280,59 +300,6 @@ export function ArticleReader({
     if (status === "error") return "Playback failed";
     return totalMinutes > 0 ? `≈ ${totalMinutes} min listen` : "Listen";
   })();
-
-  /**
-   * Scrubbing mirrors the custom video player (mousedown + drag). Unlike
-   * video.currentTime, a TTS seek is expensive, so the fill previews the
-   * drag position locally and the seek only commits on release.
-   */
-  const [scrubPct, setScrubPct] = useState<number | null>(null);
-
-  const pctFromClientX = (clientX: number) => {
-    const track = progressTrackRef.current;
-    if (!track) return 0;
-    const rect = track.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-  };
-
-  const beginScrub = (clientX: number) => {
-    if (!sessionActive || busy) return;
-    setScrubPct(pctFromClientX(clientX));
-    const onMove = (moveEvent: MouseEvent) =>
-      setScrubPct(pctFromClientX(moveEvent.clientX));
-    const onUp = (upEvent: MouseEvent) => {
-      seekToPercent(pctFromClientX(upEvent.clientX));
-      setScrubPct(null);
-      document.removeEventListener("mousemove", onMove);
-      document.removeEventListener("mouseup", onUp);
-    };
-    document.addEventListener("mousemove", onMove);
-    document.addEventListener("mouseup", onUp);
-  };
-
-  const beginTouchScrub = (event: React.TouchEvent) => {
-    if (!sessionActive || busy) return;
-    const touch = event.touches[0];
-    if (!touch) return;
-    setScrubPct(pctFromClientX(touch.clientX));
-    const onMove = (moveEvent: TouchEvent) => {
-      const t = moveEvent.touches[0];
-      if (t) setScrubPct(pctFromClientX(t.clientX));
-    };
-    const onUp = (upEvent: TouchEvent) => {
-      const t = upEvent.changedTouches[0];
-      if (t) seekToPercent(pctFromClientX(t.clientX));
-      setScrubPct(null);
-      document.removeEventListener("touchmove", onMove);
-      document.removeEventListener("touchend", onUp);
-      document.removeEventListener("touchcancel", onUp);
-    };
-    document.addEventListener("touchmove", onMove, { passive: true });
-    document.addEventListener("touchend", onUp);
-    document.addEventListener("touchcancel", onUp);
-  };
-
-  const displayProgress = scrubPct ?? progress;
 
   /* ------------------------------ control pills ----------------------------- */
 
@@ -381,7 +348,7 @@ export function ArticleReader({
   );
 
   const aiBadgePill =
-    engine === "kokoro" && sessionActive ? (
+    sameSource && engine === "kokoro" && sessionActive ? (
       <div
         className={cn(
           pillClass,
@@ -392,62 +359,6 @@ export function ArticleReader({
         <span className="text-[11px] font-medium text-amber-100">AI</span>
       </div>
     ) : null;
-
-  /* --------------------------- progress/track pill --------------------------- */
-
-  const progressPill = (
-    <div
-      data-cursor
-      className={cn(pillClass, "h-11 min-w-0 flex-1 basis-0 sm:h-12 p-1 gap-1")}
-    >
-      <div
-        onClick={cycleRate}
-        aria-label="Playback speed"
-        title="Playback speed"
-        className="p-3 select-none text-[11px] font-medium text-white/80 sm:text-xs hover:bg-white/10 hover:text-white rounded-full"
-      >
-        {rate} ×
-      </div>
-      <div
-        ref={progressTrackRef}
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(displayProgress * 100)}
-        title={sessionActive && currentLabel ? currentLabel : undefined}
-        className="group relative h-6 min-w-[3rem] flex-1 cursor-none touch-none"
-        onMouseDown={(event) => {
-          event.preventDefault();
-          beginScrub(event.clientX);
-        }}
-        onTouchStart={beginTouchScrub}
-      >
-        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 overflow-hidden rounded-full bg-white/25">
-          <div
-            className={cn(
-              "h-full rounded-full bg-white",
-              scrubPct === null && "transition-[width] duration-200",
-            )}
-            style={{ width: `${Math.round(displayProgress * 100)}%` }}
-          />
-        </div>
-      </div>
-      <div className="p-3 hidden min-w-0 shrink-0 select-none whitespace-nowrap text-[11px] sm:block">
-        <span
-          className={cn(
-            "tabular-nums",
-            notice ? "text-amber-200/80" : "text-white/70",
-          )}
-        >
-          {statusLabel}
-        </span>
-      </div>
-    </div>
-  );
-
-  // The dock is the full command bar: visible the moment a session starts
-  // (loading/processing/playing/paused), not only after scrolling past.
-  const showDock = sessionActive;
 
   return (
     <>
@@ -477,66 +388,6 @@ export function ArticleReader({
         {voicePill}
         {aiBadgePill}
       </div>
-
-      {/* ------------------------------ Floating dock ----------------------------- */}
-      {typeof document !== "undefined" &&
-        createPortal(
-          <AnimatePresence>
-            {showDock ? (
-              <motion.div
-                key="article-reader-dock"
-                initial={{ opacity: 0, y: 24, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 16, scale: 0.96 }}
-                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                className="fixed bottom-6 left-4 right-20 z-[240] flex items-end gap-2 sm:right-22 lg:left-1/2 lg:right-auto lg:w-[min(94vw,46rem)] lg:-translate-x-1/2 xl:right-23"
-              >
-                {playPill}
-
-                <div className={cn(pillClass, "h-11 shrink-0 px-1 sm:h-12")}>
-                  <button
-                    type="button"
-                    onClick={prev}
-                    disabled={busy}
-                    aria-label="Previous section"
-                    title="Previous section"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 sm:h-9 sm:w-9"
-                  >
-                    <SkipBack className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={next}
-                    disabled={busy}
-                    aria-label="Next section"
-                    title="Next section"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-40 sm:h-9 sm:w-9"
-                  >
-                    <SkipForward className="size-4" />
-                  </button>
-                </div>
-
-                {progressPill}
-
-                <div className="hidden sm:contents">{aiBadgePill}</div>
-
-                <button
-                  type="button"
-                  onClick={stop}
-                  aria-label="Stop and close reader"
-                  title="Stop"
-                  className={cn(
-                    pillClass,
-                    "h-11 w-11 shrink-0 justify-center p-0 text-white/70 hover:text-white sm:h-12 sm:w-12",
-                  )}
-                >
-                  <X className="size-4.5" />
-                </button>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>,
-          document.body,
-        )}
 
       {/* ----------------------- AI voice processing notice ---------------------- */}
       {typeof document !== "undefined" &&

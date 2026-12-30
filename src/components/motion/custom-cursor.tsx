@@ -7,7 +7,6 @@ import {
 } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DetailHoverPreview } from "./detail-page-preview";
 
 type PreviewKind = "blog" | "project" | null;
 type CursorMode = "zoom" | "pan" | "panning" | null;
@@ -464,7 +463,6 @@ export function CustomCursor() {
         />
       </motion.div>
 
-      <DetailHoverPreview />
     </>
   );
 

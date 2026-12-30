@@ -297,7 +297,7 @@ function BlogDetailEditor({
         </section> : null}
 
         <section className={`space-y-8 pb-12 sm:pb-16 ${!hasCover ? "pt-12 sm:pt-16" : ""}`}>
-          {!isEditing ? <ArticleReader containerRef={articleRef} /> : null}
+          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/blogs/${blog.slug}`} title={blog.title} /> : null}
             <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
               <div className="flex items-center gap-2.5">
                 <span className="inline-block size-1.5 rounded-full bg-amber-200/70" />
