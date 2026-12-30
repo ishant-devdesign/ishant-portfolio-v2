@@ -146,14 +146,16 @@ export function PortfolioAnalytics() {
             <div className="mt-4 space-y-2">
               <div className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
                 <div className="flex items-start justify-between gap-3">
-                  <p id="necessary-label" className="text-sm font-medium">Necessary</p>
+                  <div className="min-w-0 flex-1">
+                    <p id="necessary-label" className="text-sm font-medium">Necessary</p>
+                    {settingsOpen && <p className="mt-1 text-[11px] text-white/75">Always active</p>}
+                  </div>
                   {settingsOpen ? (
-                    <label className="flex shrink-0 flex-col items-center gap-1">
+                    <label className="flex w-11 shrink-0 flex-col items-center gap-1">
                       <input type="checkbox" role="switch" className="sr-only" checked disabled aria-labelledby="necessary-label" aria-describedby="necessary-description" />
-                      <span aria-hidden="true" className="relative block h-6 w-11 rounded-full border border-white/20 bg-white/20">
-                        <span className="absolute top-0.5 size-[1.05rem] translate-x-[1.48rem] rounded-full bg-white/50" />
+                      <span aria-hidden="true" className="flex h-6 w-11 items-center rounded-full border border-white/20 bg-white/20 px-[3px]">
+                        <span className="size-4 shrink-0 translate-x-5 rounded-full bg-white/50" />
                       </span>
-                      <span className="text-[11px] text-white/75">Always active</span>
                     </label>
                   ) : (
                     <span className="shrink-0 rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-white/75">Always active</span>
@@ -173,7 +175,7 @@ export function PortfolioAnalytics() {
                     </p>
                   </div>
                   {settingsOpen ? (
-                    <label className="flex shrink-0 cursor-pointer flex-col items-center gap-1">
+                    <label className="flex w-11 shrink-0 cursor-pointer flex-col items-center gap-1">
                       <input
                         type="checkbox"
                         role="switch"
@@ -183,8 +185,8 @@ export function PortfolioAnalytics() {
                         checked={draftAnalytics}
                         onChange={(event) => setDraftAnalytics(event.target.checked)}
                       />
-                      <span aria-hidden="true" className={`relative block h-6 w-11 rounded-full border transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-white ${draftAnalytics ? "border-white/65 bg-white/90" : "border-white/25 bg-white/12"}`}>
-                        <span className={`absolute top-0.5 size-[1.05rem] rounded-full transition-transform motion-reduce:transition-none ${draftAnalytics ? "translate-x-[1.48rem] bg-black" : "translate-x-0.5 bg-white/70"}`} />
+                      <span aria-hidden="true" className={`flex h-6 w-11 items-center rounded-full border px-[3px] transition-colors motion-reduce:transition-none peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-white ${draftAnalytics ? "border-white/65 bg-white/90" : "border-white/25 bg-white/12"}`}>
+                        <span className={`size-4 shrink-0 rounded-full transition-transform motion-reduce:transition-none ${draftAnalytics ? "translate-x-5 bg-black" : "translate-x-0 bg-white/70"}`} />
                       </span>
                       <span aria-hidden="true" className="text-[11px] text-white/70">{draftAnalytics ? "On" : "Off"}</span>
                     </label>
