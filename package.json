@@ -10,7 +10,8 @@
     "prebuild": "node scripts/build-code-lab.mjs",
     "predev": "node scripts/build-code-lab.mjs",
     "test:code-lab": "node scripts/build-code-lab.mjs && node --test tests/code-lab.test.mjs",
-    "test:code-lab-ui": "npm run build && node --test tests/code-lab-ui.test.mjs"
+    "test:code-lab-ui": "npm run build && node --test tests/code-lab-ui.test.mjs",
+    "test:seo-feeds": "node --test tests/seo-feeds.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

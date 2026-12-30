@@ -1,16 +1,14 @@
-import { getLiveBlogs } from "@/lib/content";
+import { discoveryBaseUrl, getPublishedRssBlogs } from "@/lib/discovery-content";
 
-export const revalidate = 3600;
-
-const baseUrl =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://ishant-devdesign.vercel.app";
+// Request-time reads keep RSS in sync with new publications and withdrawals.
+export const dynamic = "force-dynamic";
 
 const CHANNEL_TITLE = "Ishant Kumar — Frontend Engineering & UI/UX Design";
 const CHANNEL_DESCRIPTION =
   "Thoughts on frontend development, UI/UX design, and building thoughtful digital experiences.";
 
-/** Escape a value used inside an XML attribute (URLs, alt text). */
-function escapeXmlAttribute(value: string) {
+/** Escape XML text/attributes, and text inserted into the HTML snippet. */
+function escapeXml(value: string) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -19,22 +17,28 @@ function escapeXmlAttribute(value: string) {
     .replace(/'/g, "&apos;");
 }
 
+function cdata(value: string) {
+  // Split a literal closing delimiter into adjacent CDATA sections.
+  return `<![CDATA[${value.replace(/\]\]>/g, "]]]]><![CDATA[>")}]]>`;
+}
+
 export async function GET() {
-  const blogs = await getLiveBlogs();
-  const publishedBlogs = blogs.filter((blog) => blog.status === "published");
+  const baseUrl = discoveryBaseUrl();
+  const publishedBlogs = await getPublishedRssBlogs();
+  const xmlBaseUrl = escapeXml(baseUrl);
 
   const rssFeed = `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
-    <title><![CDATA[${CHANNEL_TITLE}]]></title>
-    <description><![CDATA[${CHANNEL_DESCRIPTION}]]></description>
-    <link>${baseUrl}</link>
+    <title>${cdata(CHANNEL_TITLE)}</title>
+    <description>${cdata(CHANNEL_DESCRIPTION)}</description>
+    <link>${xmlBaseUrl}</link>
     <language>en-US</language>
-    <atom:link href="${baseUrl}/rss.xml" rel="self" type="application/rss+xml"/>
+    <atom:link href="${xmlBaseUrl}/rss.xml" rel="self" type="application/rss+xml"/>
     <image>
-      <url>${baseUrl}/favicon-96x96.png</url>
-      <title><![CDATA[${CHANNEL_TITLE}]]></title>
-      <link>${baseUrl}</link>
+      <url>${xmlBaseUrl}/favicon-96x96.png</url>
+      <title>${cdata(CHANNEL_TITLE)}</title>
+      <link>${xmlBaseUrl}</link>
       <width>96</width>
       <height>96</height>
     </image>
@@ -45,20 +49,21 @@ export async function GET() {
             ? blog.heroImage
             : `${baseUrl}${blog.heroImage}`
           : `${baseUrl}/og-image.png`;
-        const imageUrl = escapeXmlAttribute(heroImage);
-        const imageAlt = escapeXmlAttribute(blog.title);
-        const contentHtml = `<p><img src="${imageUrl}" alt="${imageAlt}" /></p><p>${blog.excerpt}</p>`;
+        const imageUrl = escapeXml(heroImage);
+        const imageAlt = escapeXml(blog.title);
+        const url = escapeXml(`${baseUrl}/blogs/${encodeURIComponent(blog.slug)}`);
+        const contentHtml = `<p><img src="${imageUrl}" alt="${imageAlt}" /></p><p>${escapeXml(blog.excerpt)}</p>`;
 
         return `
     <item>
-      <title><![CDATA[${blog.title}]]></title>
-      <description><![CDATA[${blog.excerpt}]]></description>
-      <link>${baseUrl}/blogs/${blog.slug}</link>
-      <guid isPermaLink="false">${baseUrl}/blogs/${blog.slug}</guid>
-      <pubDate>${blog.publishedAtIso ? new Date(blog.publishedAtIso).toUTCString() : new Date().toUTCString()}</pubDate>
+      <title>${cdata(blog.title)}</title>
+      <description>${cdata(blog.excerpt)}</description>
+      <link>${url}</link>
+      <guid isPermaLink="false">${url}</guid>
+      ${blog.publishedAt ? `<pubDate>${blog.publishedAt.toUTCString()}</pubDate>` : ""}
       <media:content url="${imageUrl}" medium="image" />
-      <content:encoded><![CDATA[${contentHtml}]]></content:encoded>
-      ${blog.tags && blog.tags.length > 0 ? `<category><![CDATA[${blog.tags.join("]]></category><category><![CDATA[")}]]></category>` : ""}
+      <content:encoded>${cdata(contentHtml)}</content:encoded>
+      ${blog.tags.map((tag: string) => `<category>${cdata(tag)}</category>`).join("")}
     </item>`;
       })
       .join("")}
@@ -68,7 +73,7 @@ export async function GET() {
   return new Response(rssFeed, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
+      "Cache-Control": "no-store",
     },
   });
 }
