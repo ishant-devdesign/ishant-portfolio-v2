@@ -18,6 +18,7 @@ import {
 } from "@/lib/reader/voices";
 import {
   getKokoro,
+  cancelKokoroLoad,
   synthesizeSpeech,
   KOKORO_VOICES,
   type KokoroVoiceId,
@@ -39,7 +40,7 @@ export const AUTO_VOICE_KEY = "auto";
 const WORDS_PER_MINUTE = 165;
 
 /** Only a tiny upfront AI buffer so playback can start quickly. */
-const INITIAL_AI_BUFFER_SEGMENTS = 2;
+const INITIAL_AI_BUFFER_SEGMENTS = 1;
 
 function isKokoroVoiceKey(key: string): key is KokoroVoiceId {
   return KOKORO_VOICES.some((v) => v.id === key);
@@ -93,6 +94,7 @@ export function useArticleReader({ containerRef }: Props) {
   // Caches for the AI engine
   const wavCacheRef = useRef<Map<number, ArrayBuffer>>(new Map());
   const cacheGenerationRef=useRef(0);
+  const synthAbortRef=useRef<AbortController|null>(null);
   const decodedCacheRef = useRef<Map<number, AudioBuffer>>(new Map());
   const inFlightSynthRef = useRef<Map<number, Promise<ArrayBuffer>>>(new Map());
 
@@ -228,9 +230,11 @@ export function useArticleReader({ containerRef }: Props) {
     if (!model) throw new Error("kokoro-not-ready");
 
     const generation=cacheGenerationRef.current;
+    if(!synthAbortRef.current||synthAbortRef.current.signal.aborted)synthAbortRef.current=new AbortController();
     const promise = synthesizeSpeech(
       model.segments[index].spokenText.trim(),
       voiceKeyRef.current as KokoroVoiceId,
+      synthAbortRef.current.signal,
     )
       .then((wav) => {
         if(cacheGenerationRef.current!==generation)throw new Error("stale-audio-source");
@@ -268,11 +272,16 @@ export function useArticleReader({ containerRef }: Props) {
     });
   }
 
-  function clearKokoroCaches() {
+  function cancelQueuedSynthesis(){
     cacheGenerationRef.current+=1;
+    synthAbortRef.current?.abort();
+    synthAbortRef.current=null;
+    inFlightSynthRef.current.clear();
+  }
+  function clearKokoroCaches() {
+    cancelQueuedSynthesis();
     wavCacheRef.current.clear();
     decodedCacheRef.current.clear();
-    inFlightSynthRef.current.clear();
   }
 
   const cancelBrowserSpeech = useCallback(() => {
@@ -346,6 +355,9 @@ export function useArticleReader({ containerRef }: Props) {
       setNotice(null);
       setCurrentText("");
       clearReaderHighlights();
+      clearKokoroCaches();
+      modelRef.current=null;containerRef.current=null;wordPrefixRef.current=[];
+      setSegmentCount(0);setTotalWords(0);
       setStatus("idle");
       return;
     }
@@ -365,6 +377,10 @@ export function useArticleReader({ containerRef }: Props) {
     }else{clearReaderHighlights();}
 
     if (engineRef.current === "kokoro") {
+      // Keep only the current, previous and next segment. Long articles
+      // must not retain their entire generated audio in memory.
+      for(const index of wavCacheRef.current.keys())if(index<segIdx-1||index>segIdx+1)wavCacheRef.current.delete(index);
+      for(const index of decodedCacheRef.current.keys())if(index<segIdx-1||index>segIdx+1)decodedCacheRef.current.delete(index);
       setWordHighlight(null);
       void (async () => {
         if (!(await ensureAudioContextRunning())) {
@@ -451,7 +467,11 @@ export function useArticleReader({ containerRef }: Props) {
           setWordsDone((previous) => (target > previous ? target : previous));
         }, 250);
 
-        prefetchSegment(segIdx + 1);
+        // One passage ahead, after current playback has started. The
+        // next item is never generated while the user has paused/stopped.
+        window.setTimeout(()=>{
+          if(sessionRef.current===session&&statusRef.current==="playing")prefetchSegment(segIdx+1);
+        },120);
       })();
       return;
     }
@@ -546,19 +566,6 @@ export function useArticleReader({ containerRef }: Props) {
     return sessionRef.current === session;
   }
 
-  /** Synthesize everything not yet cached, silently, in the background. */
-  async function processRemainingInBackground(
-    session: number,
-    fromIndex: number,
-  ) {
-    const model = modelRef.current;
-    if (!model) return;
-    for (let i = fromIndex; i < model.segments.length; i++) {
-      if (sessionRef.current !== session) return;
-      await synthSegment(i).catch(() => undefined);
-    }
-  }
-
   function start() {
     const model = ensureModel();
     if (!model) {
@@ -602,15 +609,14 @@ export function useArticleReader({ containerRef }: Props) {
       setStatus("playing");
       playSegment(0, 0, session);
 
-      if (engineRef.current === "kokoro") {
-        void processRemainingInBackground(session, INITIAL_AI_BUFFER_SEGMENTS);
-      }
     };
     void begin();
   }
 
   function pause() {
     if (engineRef.current === "kokoro") {
+      sessionRef.current+=1; // invalidate pending play/synthesis callbacks
+      cancelQueuedSynthesis();
       // Persist the exact playback position (seconds into the segment)
       const ctx = audioCtxRef.current;
       const source = activeSourceRef.current;
@@ -652,10 +658,13 @@ export function useArticleReader({ containerRef }: Props) {
 
   function stop() {
     sessionRef.current += 1;
+    if(statusRef.current==="loading-voice")cancelKokoroLoad();
     cancelBrowserSpeech();
     stopActiveSource();
     clearKokoroCaches();
     clearReaderHighlights();
+    modelRef.current=null;containerRef.current=null;wordPrefixRef.current=[];
+    setSegmentCount(0);setTotalWords(0);
     cursorRef.current = { segment: 0, offset: 0 };
     setSegmentIndex(0);
     setWordsDone(0);
@@ -704,6 +713,7 @@ export function useArticleReader({ containerRef }: Props) {
     const model = modelRef.current;
     if (!model) return;
     const clamped = Math.max(0, Math.min(index, model.segments.length - 1));
+    if(engineRef.current==="kokoro"&&Math.abs(clamped-cursorRef.current.segment)>1)clearKokoroCaches();
     sessionRef.current += 1;
     cancelBrowserSpeech();
     stopActiveSource();
@@ -809,10 +819,6 @@ export function useArticleReader({ containerRef }: Props) {
         if (!ok) return;
         setStatus("playing");
         playSegment(segment, offset, session);
-        void processRemainingInBackground(
-          session,
-          segment + INITIAL_AI_BUFFER_SEGMENTS,
-        );
       };
       void restartKokoro();
       return;

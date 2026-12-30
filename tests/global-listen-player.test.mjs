@@ -14,11 +14,11 @@ test("shared reader fetches only on play and preserves playback across routes",a
  import {ReaderProvider,useSiteReader} from "@/components/reader/reader-provider";
  import {PersistentReaderDock} from "@/components/reader/persistent-reader-dock";
  import {ListenCard} from "@/components/reader/listen-card";
+ import {ArticleReader} from "@/components/reader/article-reader";
  import {usePathname} from "next/navigation";
  function Detail({href}) {
-  const ref=useRef(null);const site=useSiteReader();
-  useEffect(()=>site.register(href,ref.current),[href,site.register]);
-  return <main ref={ref} data-detail-ready={href}><h1 data-tts-read>{href==="/blogs/a"?"First article":"Second article"}</h1><p data-tts-read>{href==="/blogs/a"?"First full paragraph.":"Second full paragraph."}</p><section data-tts-read-root><p>Body text.</p></section></main>
+  const ref=useRef(null);
+  return <main ref={ref} data-detail-ready={href}><h1 data-tts-read>{href==="/blogs/a"?"First article":"Second article"}</h1><p data-tts-read>{href==="/blogs/a"?"First full paragraph.":"Second full paragraph."}</p><ArticleReader containerRef={ref} href={href} title={href==="/blogs/a"?"First article":"Second article"} estimatedMinutes={1}/><section data-tts-read-root><p>Body text.</p></section></main>
  }
  function App(){const path=usePathname();return <ReaderProvider><nav><button onClick={()=>window.go("/")}>Home</button><button onClick={()=>window.go("/blogs/a")}>First</button><button onClick={()=>window.go("/blogs/b")}>Second</button></nav>{path==="/"?<div className="mx-auto w-[350px]"><ListenCard href="/blogs/a" title="First article"><a href="/blogs/a" className="block h-60 rounded-xl border">First article</a></ListenCard></div>:<Detail href={path}/>}<PersistentReaderDock/></ReaderProvider>}
  createRoot(document.getElementById("root")).render(<App/>)
@@ -32,7 +32,7 @@ test("shared reader fetches only on play and preserves playback across routes",a
  export function usePathname(){return useSyncExternalStore(subscribe,()=>location.pathname)}
  `}));
  p.onResolve({filter:/\/lib\/reader\/kokoro$|^@\/lib\/reader\/kokoro$/},a=>({path:a.path,namespace:"kokoro"}));
- p.onLoad({filter:/.*/,namespace:"kokoro"},()=>({contents:'export const KOKORO_VOICES=[{id:"test-ai",label:"Test AI"}];export async function getKokoro(){throw Error("Not used")};export async function synthesizeSpeech(){throw Error("Not used")}',loader:"js"}));
+ p.onLoad({filter:/.*/,namespace:"kokoro"},()=>({contents:'export const KOKORO_VOICES=[{id:"test-ai",label:"Test AI"}];export function cancelKokoroLoad(){};export async function getKokoro(){throw Error("Not used")};export async function synthesizeSpeech(){throw Error("Not used")}',loader:"js"}));
  }}]});
  const file=resolve("src/app/globals.css");
  const css=(await postcss([tailwindcss({base:process.cwd()})]).process(await readFile(file,"utf8"),{from:file})).css;
@@ -68,12 +68,14 @@ test("shared reader fetches only on play and preserves playback across routes",a
   await page.waitForFunction(()=>window.spoken.length===2);
   assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First full paragraph.");
   const spoken=await page.evaluate(()=>window.spoken.length);
+  const canceledBeforeNavigation=await page.evaluate(()=>window.cancelled);
   await page.getByRole("button",{name:"First",exact:true}).click();
   await page.waitForURL(origin+"/blogs/a");assert.equal(await page.locator("[data-reader-transcript]").count(),0);assert.equal(await dock.count(),1);
   await page.getByRole("button",{name:"Second",exact:true}).click();
   await page.waitForURL(origin+"/blogs/b");await page.locator("[data-reader-transcript]").waitFor();assert.equal(await page.evaluate(()=>window.spoken.length),spoken);
-  await page.getByRole("button",{name:"Pause reading"}).click();
-  await page.getByRole("button",{name:"Resume reading"}).click();
+  assert.equal(await page.evaluate(()=>window.cancelled),canceledBeforeNavigation,"unmounting a detail reader does not cancel the persistent speech");
+  await dock.getByRole("button",{name:"Pause reading"}).click();
+  await dock.getByRole("button",{name:"Resume reading"}).click();
   await page.waitForFunction(n=>window.spoken.length===n+1,spoken);
   assert.equal(await page.evaluate(()=>window.spoken.at(-1)),"First full paragraph.");
   await page.getByRole("button",{name:"Stop and close reader"}).click();await dock.waitFor({state:"detached"});

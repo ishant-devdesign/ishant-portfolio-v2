@@ -30,6 +30,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { createEmptyProject, PROJECT_BLOCK_TYPES } from "@/lib/editor";
 import type { HomeSectionItem, Project } from "@/lib/site-config";
+import { countWordsInBlocks } from "@/lib/reading-time";
 import { slugify } from "@/lib/utils";
 
 function toSectionId(value: string) {
@@ -276,7 +277,7 @@ export function ProjectDetailShell({
         </section>
 
         <section className="space-y-8 pb-12 sm:pb-16">
-          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/projects/${project.slug}`} title={project.title} /> : null}
+          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/projects/${project.slug}`} title={project.title} estimatedMinutes={Math.max(1,Math.round(countWordsInBlocks(project.contentBlocks)/165))} /> : null}
             <RevealInView delay={0.08} instantOnDetailLanding={!isEditing&&!isNew? `/projects/${project.slug}`:undefined}>
               <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
                 <div className="flex items-center gap-2.5">

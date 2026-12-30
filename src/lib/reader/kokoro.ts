@@ -118,6 +118,16 @@ function getWorker(): Worker {
   return worker;
 }
 
+/** A canceled first-time download should not continue consuming resources
+ * after the visitor stopped. A ready model remains warm for later playback. */
+export function cancelKokoroLoad(){
+  if(!readyPromise||readyInfo)return;
+  const error=new DOMException("Canceled","AbortError");
+  worker?.terminate();worker=null;
+  readyReject?.(error);readyPromise=null;readyResolve=null;readyReject=null;progressHandler=null;
+  pendingGenerations.forEach(({reject})=>reject(error));pendingGenerations.clear();
+}
+
 export function getKokoroBackendInfo(): KokoroReadyInfo | null {
   return readyInfo;
 }
@@ -140,12 +150,23 @@ export async function getKokoro(
 export async function synthesizeSpeech(
   text: string,
   voice: KokoroVoiceId,
+  signal?:AbortSignal,
 ): Promise<ArrayBuffer> {
+  if(signal?.aborted)throw new DOMException("Canceled","AbortError");
   await getKokoro();
+  if(signal?.aborted)throw new DOMException("Canceled","AbortError");
 
   const id = nextRequestId++;
   return new Promise<ArrayBuffer>((resolve, reject) => {
-    pendingGenerations.set(id, { resolve, reject });
+    const cleanup=()=>signal?.removeEventListener("abort",abort);
+    const abort=()=>{
+      pendingGenerations.delete(id);
+      worker?.postMessage({type:"cancel",id});
+      cleanup();
+      reject(new DOMException("Canceled","AbortError"));
+    };
+    pendingGenerations.set(id,{resolve:wav=>{cleanup();resolve(wav);},reject:error=>{cleanup();reject(error);}});
+    signal?.addEventListener("abort",abort,{once:true});
     getWorker().postMessage({ type: "generate", id, text, voice });
   });
 }

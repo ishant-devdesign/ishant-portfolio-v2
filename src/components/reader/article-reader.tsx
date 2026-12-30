@@ -17,7 +17,6 @@ import {
   type KokoroVoiceId,
 } from "@/lib/reader/kokoro";
 import { useSiteReader } from "./reader-provider";
-import { buildReadingModel } from "@/lib/reader/reading-model";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,17 +35,17 @@ const VOICE_PREVIEW_TEXT =
   "Good design makes complex products feel clear, calm, and easy to use.";
 
 export function ArticleReader({
-  containerRef, href, title,
+  containerRef, href, title, estimatedMinutes,
 }: {
   containerRef: React.RefObject<HTMLElement | null>;
   href: string;
   title: string;
+  estimatedMinutes: number;
 }) {
   const site=useSiteReader();
   const reader=site.reader;
   const sameSource=site.source?.href===href;
   const [pendingVoice,setPendingVoice]=useState(AUTO_VOICE_KEY);
-  const [articleMinutes,setArticleMinutes]=useState(0);
   const browserPreviewRef=useRef(false);
   const register=site.register;
   useEffect(()=>{
@@ -54,12 +53,6 @@ export function ArticleReader({
     if(!container)return;
     return register(href,container);
   },[href,containerRef,register]);
-  useEffect(()=>{
-    const timer=window.setTimeout(()=>{
-      if(containerRef.current)setArticleMinutes(Math.max(1,Math.round(buildReadingModel(containerRef.current).totalWords/165)));
-    },200);
-    return()=>window.clearTimeout(timer);
-  },[href,containerRef]);
   const [aiNoticeOpen, setAiNoticeOpen] = useState(false);
   const [previewingVoiceKey, setPreviewingVoiceKey] = useState<string | null>(
     null,
@@ -103,7 +96,7 @@ export function ArticleReader({
   const playing=sameSource&&globalPlaying;
   const sessionActive=globalSessionActive||site.loading;
   const voiceKey=sameSource&&sessionActive?globalVoiceKey:pendingVoice;
-  const totalMinutes=sameSource&&globalMinutes?globalMinutes:articleMinutes;
+  const totalMinutes=sameSource&&globalMinutes?globalMinutes:estimatedMinutes;
   const busy = sameSource&&(site.loading||status === "loading-voice" || status === "processing");
 
   const clearPreviewAudioPlayback = useCallback(() => {
