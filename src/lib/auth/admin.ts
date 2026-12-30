@@ -2,15 +2,17 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { AdminContext } from "@/lib/auth/types";
 import { headers } from "next/headers";
+import { cache } from "react";
 
-export async function getAdminContext(): Promise<AdminContext> {
+// React request-scoped memoization shares the verified identity across layout, metadata, and content reads.
+export const getAdminContext = cache(async (): Promise<AdminContext> => {
   // Auto-enable admin on localhost for development convenience
   // This allows editing without authentication on local development
   const headerList = await headers();
   const host = headerList.get("host") ?? "";
-  const isLocalhost = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const isLocalhost = /^(localhost|127\.0\.0\.1)(?::\d+)?$/.test(host);
 
-  if (isLocalhost) {
+  if (process.env.NODE_ENV === "development" && isLocalhost) {
     console.info("[supabase:auth] Localhost detected - admin mode auto-enabled.");
     return {
       user: { id: "localhost", email: "localhost" },
@@ -69,4 +71,4 @@ export async function getAdminContext(): Promise<AdminContext> {
     isAllowedAdmin: Boolean(adminMatch),
     authEnabled: true,
   };
-}
+});

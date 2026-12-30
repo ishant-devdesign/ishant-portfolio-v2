@@ -5,35 +5,23 @@ import Link from "next/link";
 import { RevealInView } from "@/components/motion/reveal-in-view";
 import { MockMedia } from "@/components/ui/mock-media";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
-import { buttonClasses } from "@/components/ui/button";
 import type { Project } from "@/lib/site-config";
-import { cn } from "@/lib/utils";
 import { ChevronLeft } from "lucide-react";
+import { PROJECT_TOPICS, collectContentFilters, matchesContentFilter, resolveContentFilter, visibleArchiveContent, type ContentFilter } from "@/lib/content-filters";
+import { ArchiveTagFilters } from "@/components/shared/archive-tag-filters";
 
 export function ProjectsArchivePage({ projects }: { projects: Project[] }) {
-  const [activeTag, setActiveTag] = useState("all");
+  const [selection, setSelection] = useState<ContentFilter>({ kind: "all" });
   const { isAllowedAdmin, viewMode } = useAdminSession();
   const showAdminCreate = isAllowedAdmin && viewMode === "admin";
 
-  const tags = useMemo(
-    () => ["all", ...new Set(projects.flatMap((project) => project.tags))],
-    [projects],
-  );
-
   const visibleProjects = useMemo(
-    () =>
-      showAdminCreate
-        ? projects
-        : projects.filter((project) => project.status === "published"),
+    () => visibleArchiveContent(projects, showAdminCreate),
     [projects, showAdminCreate],
   );
-
-  const filtered = useMemo(() => {
-    if (activeTag === "all") return visibleProjects;
-    return visibleProjects.filter((project) =>
-      project.tags.includes(activeTag),
-    );
-  }, [activeTag, visibleProjects]);
+  const available = useMemo(() => collectContentFilters(visibleProjects, PROJECT_TOPICS), [visibleProjects]);
+  const activeFilter = resolveContentFilter(selection, available);
+  const filtered = visibleProjects.filter((project) => matchesContentFilter(project, activeFilter, PROJECT_TOPICS));
 
   const featuredProjects = filtered.filter((project) => project.featured);
   const archiveProjects = filtered.filter((project) => !project.featured);
@@ -66,25 +54,11 @@ export function ProjectsArchivePage({ projects }: { projects: Project[] }) {
           </p>
         </RevealInView>
 
-        <RevealInView delay={0.08} className="mt-8 flex flex-wrap gap-2">
-          {tags.map((tag) => {
-            const isActive = activeTag === tag;
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setActiveTag(tag)}
-                className={cn(
-                  buttonClasses({
-                    tone: isActive ? "inverted" : "secondary",
-                    size: "xs",
-                  }),
-                )}
-              >
-                {tag}
-              </button>
-            );
-          })}
+        <RevealInView delay={0.08} className="mt-8">
+          <ArchiveTagFilters
+            archiveName="projects" tagLabel="project tags" resultSingular="project" resultPlural="projects"
+            available={available} activeFilter={activeFilter} resultCount={filtered.length} onChange={setSelection}
+          />
         </RevealInView>
       </section>
 

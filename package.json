@@ -13,7 +13,9 @@
     "test:code-lab-ui": "npm run build && node --test tests/code-lab-ui.test.mjs",
     "test:seo-feeds": "node --test tests/seo-feeds.test.mjs",
     "test:analytics": "node --test tests/portfolio-analytics.test.mjs tests/portfolio-analytics-ui.test.mjs",
-    "test:archive-media": "node --test tests/archive-media.test.mjs"
+    "test:archive-media": "node --test tests/archive-media.test.mjs",
+    "test:content-filters": "node --test tests/blog-filters.test.mjs tests/project-filters.test.mjs tests/project-filters-ui.test.mjs",
+    "test:archive-draft-visibility": "node --test tests/archive-draft-visibility.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
