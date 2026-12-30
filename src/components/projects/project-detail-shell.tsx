@@ -15,6 +15,7 @@ import { RevealInView } from "@/components/motion/reveal-in-view";
 import { SideNavRail } from "@/components/nav/side-nav-rail";
 import { HeroMediaPreview } from "@/components/ui/hero-media-preview";
 import { NextEntryCard } from "@/components/content/next-entry-card";
+import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
 import { MetaTile } from "@/components/content/meta-tile";
 import { ArticleAITools } from "@/components/content/article-ai-bar";
 import { BlockRenderer } from "@/components/content/block-renderer";
@@ -154,6 +155,7 @@ export function ProjectDetailShell({
       <SideNavRail sections={sections} />
       <main
         ref={articleRef}
+        data-detail-ready={!isEditing && !isNew && project.status === "published" ? `/projects/${project.slug}` : undefined}
         className="mx-auto w-full max-w-[1300px] px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40"
       >
         {isEditing ? (
@@ -252,21 +254,7 @@ export function ProjectDetailShell({
                 </div>
               ) : (
                 <>
-                  <p className="text-[0.66rem] uppercase tracking-[0.36em] text-white/30">
-                    {project.yearLabel}
-                  </p>
-                  <h1
-                    data-tts-read
-                    className="font-heading mt-4 max-w-5xl text-balance text-5xl leading-none text-white sm:text-7xl"
-                  >
-                    {project.title}
-                  </h1>
-                  <p
-                    data-tts-read
-                    className="mt-6 max-w-3xl text-balance text-lg leading-8 text-white/58"
-                  >
-                    {project.summary}
-                  </p>
+                  <DetailIntroCopy kind="project" title={project.title} summary={project.summary} date={project.yearLabel} />
                   {!isEditing ? (
                     <div className="mt-6">
                       <ArticleReader containerRef={articleRef} />

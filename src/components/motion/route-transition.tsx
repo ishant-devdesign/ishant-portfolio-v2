@@ -3,6 +3,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { DetailPagePreview, previewAllowed, readDetailPreview, viewportSize, type DetailPreviewData } from "./detail-page-preview";
+
+type ZoomPreview = { data: DetailPreviewData; viewport: {width:number;height:number}; rect: {left:number;top:number;width:number;height:number} };
 
 const LOGO_I_PATH =
   "M10.496 0V10.496H0V0H10.496ZM10.496 17.472V73.472H0V17.472H10.496Z";
@@ -544,6 +547,36 @@ export function RouteTransition() {
   const pushTimeoutRef = useRef<number | null>(null);
 
   const [visible, setVisible] = useState(false);
+  const [zoom, setZoom] = useState<ZoomPreview | null>(null);
+  const zoomRef = useRef<ZoomPreview | null>(null);
+  const zoomStarted = useRef(0);
+  const zoomFrame = useRef<number | null>(null);
+  const zoomTimeout = useRef<number | null>(null);
+  const endZoom = () => {
+    if (zoomFrame.current !== null) cancelAnimationFrame(zoomFrame.current);
+    if (zoomTimeout.current !== null) clearTimeout(zoomTimeout.current);
+    zoomFrame.current = zoomTimeout.current = null;
+    zoomRef.current = null;
+    pendingHrefRef.current = null;
+    setZoom(null);
+  };
+  const endZoomRef = useRef(endZoom);
+  useEffect(() => {endZoomRef.current = endZoom;});
+  useEffect(() => {
+    const reset = () => {
+      if (pushTimeoutRef.current !== null) clearTimeout(pushTimeoutRef.current);
+      endZoomRef.current();
+      setVisible(false);
+    };
+    window.addEventListener("popstate",reset);
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+    const motionChange=()=>{if(reduced.matches&&zoomRef.current)endZoomRef.current();};
+    reduced.addEventListener("change",motionChange);
+    // A resize invalidates the frozen source rectangle. Let the real page proceed.
+    const resize=()=>{if(zoomRef.current)endZoomRef.current();};
+    window.addEventListener("resize",resize);
+    return()=>{window.removeEventListener("popstate",reset);window.removeEventListener("resize",resize);reduced.removeEventListener("change",motionChange); if(zoomFrame.current!==null)cancelAnimationFrame(zoomFrame.current);if(zoomTimeout.current!==null)clearTimeout(zoomTimeout.current);};
+  }, []);
   const [label, setLabel] = useState(formatPathname(pathname));
 
   const search = searchParams.toString();
@@ -563,9 +596,11 @@ export function RouteTransition() {
       return;
     }
 
-    if (pendingHrefRef.current) {
+    if (pendingHrefRef.current && !zoomRef.current) {
       pendingHrefRef.current = null;
       setVisible(false);
+    } else if (zoomRef.current && pathname !== zoomRef.current.data.href) {
+      endZoomRef.current();
     }
 
     setLabel(formatPathname(pathname));
@@ -600,6 +635,55 @@ export function RouteTransition() {
 
       if (!href) return;
 
+      if (zoomRef.current) { event.preventDefault(); return; }
+      const preview = readDetailPreview(anchor);
+      const previewNode = document.querySelector<HTMLElement>("[data-detail-hover-preview]");
+      // Only zoom a visible miniature of this exact published destination.
+      // Keyboard, touch, reduced motion, modified clicks and early clicks retain normal navigation.
+      if (preview && previewAllowed() && event.detail > 0 &&
+          previewNode?.dataset.detailHoverPreview === preview.href &&
+          !zoomRef.current) {
+        const rect=previewNode.getBoundingClientRect();
+        const viewport=viewportSize();
+        if(rect.width>0&&rect.height>0&&rect.left>=0&&rect.top>=0&&rect.right<=viewport.width+1&&rect.bottom<=viewport.height+1){
+          event.preventDefault();
+          const next={data:preview,viewport,rect:{left:rect.left,top:rect.top,width:rect.width,height:rect.height}};
+          zoomRef.current=next;
+          zoomStarted.current=performance.now();
+          pendingHrefRef.current=href;
+          setZoom(next);
+          setVisible(false);
+          window.dispatchEvent(new Event("detail-preview:navigate"));
+          // Start routing immediately; the preview is already visible and
+          // the real destination mounts underneath it.
+          router.push(href);
+          let matchedFrames=0;
+          let reachedAt=0;
+          const check=()=>{
+            if(zoomRef.current!==next)return;
+            const reached=window.location.pathname===preview.href;
+            if(reached&&!reachedAt)reachedAt=performance.now();
+            const ready=reached&&Array.from(document.querySelectorAll<HTMLElement>("[data-detail-ready]")).some(node=>node.dataset.detailReady===preview.href&&node.isConnected);
+            matchedFrames=ready?matchedFrames+1:0;
+            // Wait for the destination DOM plus two paint opportunities; preserve
+            // enough time for the expansion even on cached routes.
+            if(matchedFrames>=2&&performance.now()-zoomStarted.current>=460){endZoomRef.current();return;}
+            // A not-found or error destination should never remain concealed.
+            if(reachedAt && performance.now()-reachedAt>1800 && !ready){endZoomRef.current();return;}
+            zoomFrame.current=requestAnimationFrame(check);
+          };
+          zoomFrame.current=requestAnimationFrame(check);
+          zoomTimeout.current=window.setTimeout(()=>{
+            if(zoomRef.current!==next)return;
+            endZoomRef.current();
+            // The client transition failed to reach the target; fall back to
+            // ordinary navigation, only if still on the original page.
+            if(window.location.pathname!==preview.href)window.location.assign(href);
+          },10000);
+          return;
+        }
+      }
+      if (preview || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
       event.preventDefault();
 
       pendingHrefRef.current = href;
@@ -629,6 +713,21 @@ export function RouteTransition() {
   }, [router]);
 
   return (
+    <>
+    <AnimatePresence>
+      {zoom && <motion.div
+        key={`detail-zoom-${zoom.data.href}`}
+        data-detail-zoom-overlay
+        data-cursor-hide="true"
+        aria-hidden="true"
+        className="pointer-events-auto fixed left-0 top-0 z-[10000] overflow-hidden bg-[#050505] shadow-2xl"
+        style={{width:zoom.viewport.width,height:zoom.viewport.height,transformOrigin:"top left"}}
+        initial={{x:zoom.rect.left,y:zoom.rect.top,scale:zoom.rect.width/zoom.viewport.width,borderRadius:12/(zoom.rect.width/zoom.viewport.width),opacity:1}}
+        animate={{x:0,y:0,scale:1,borderRadius:0,opacity:1}}
+        exit={{opacity:0}}
+        transition={{duration:0.46,ease:[0.22,1,0.36,1],opacity:{duration:0.2}}}
+      ><DetailPagePreview data={zoom.data} viewport={zoom.viewport}/></motion.div>}
+    </AnimatePresence>
     <AnimatePresence>
       {visible && (
         <motion.div
@@ -678,5 +777,6 @@ export function RouteTransition() {
         </motion.div>
       )}
     </AnimatePresence>
+    </>
   );
 }

@@ -14,6 +14,7 @@ import { RevealInView } from "@/components/motion/reveal-in-view";
 import { SideNavRail } from "@/components/nav/side-nav-rail";
 import { HeroMediaPreview } from "@/components/ui/hero-media-preview";
 import { NextEntryCard } from "@/components/content/next-entry-card";
+import { DetailIntroCopy } from "@/components/content/detail-intro-copy";
 import { MetaTile } from "@/components/content/meta-tile";
 import { ArticleAITools } from "@/components/content/article-ai-bar";
 import { ArticleReader } from "@/components/reader/article-reader";
@@ -167,6 +168,7 @@ function BlogDetailEditor({
       <SideNavRail sections={sections} />
       <main
         ref={articleRef}
+        data-detail-ready={!isEditing && !isNew && blog.status === "published" ? `/blogs/${blog.slug}` : undefined}
         className="mx-auto w-full max-w-[1100px] px-5 pb-24 sm:px-8 lg:px-10 xl:pr-32 2xl:pr-40"
       >
         {isEditing ? (
@@ -266,18 +268,7 @@ function BlogDetailEditor({
               </div>
             ) : (
               <>
-                <h1
-                  data-tts-read
-                  className="font-heading max-w-5xl text-balance text-5xl leading-none text-white sm:text-7xl"
-                >
-                  {blog.title}
-                </h1>
-                <p
-                  data-tts-read
-                  className="max-w-3xl text-balance text-lg leading-8 text-white/58"
-                >
-                  {blog.excerpt}
-                </p>
+                <DetailIntroCopy kind="blog" title={blog.title} summary={blog.excerpt} />
                 <ArticleReader containerRef={articleRef} />
               </>
             )}

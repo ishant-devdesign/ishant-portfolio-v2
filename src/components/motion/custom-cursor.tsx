@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useSpring,
 } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { DetailHoverPreview } from "./detail-page-preview";
 
 type PreviewKind = "blog" | "project" | null;
 type CursorMode = "zoom" | "pan" | "panning" | null;
@@ -23,12 +23,6 @@ type CursorSnapshot = {
   snapHeight: number;
   snapRadius: number;
   cursorMode: CursorMode;
-};
-
-type PreviewPayload = {
-  title: string;
-  kind: NonNullable<PreviewKind>;
-  image: string;
 };
 
 function parseRadius(value: string, fallback: number) {
@@ -53,7 +47,6 @@ function getFullscreenElement(): Element | null {
 }
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
-const EASE_SOFT = [0.33, 1, 0.68, 1] as const;
 const CURSOR_FRAME_SPRING = {
   type: "spring" as const,
   stiffness: 280,
@@ -67,9 +60,6 @@ const CURSOR_GLYPH_SPRING = {
   mass: 0.48,
 };
 
-const PREVIEW_ENTER_DELAY_MS = 40;
-const PREVIEW_EXIT_MS = 220;
-
 export function CustomCursor() {
   const [enabled, setEnabled] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -77,19 +67,12 @@ export function CustomCursor() {
   const [textMode, setTextMode] = useState(false);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewKind, setPreviewKind] = useState<PreviewKind>(null);
-  const [previewImage, setPreviewImage] = useState("");
   const [snapWidth, setSnapWidth] = useState(0);
   const [snapHeight, setSnapHeight] = useState(0);
   const [snapRadius, setSnapRadius] = useState(999);
   const [portalHost, setPortalHost] = useState<Element | null>(null);
   const [cursorMode, setCursorMode] = useState<CursorMode>(null);
 
-  const [previewShown, setPreviewShown] = useState(false);
-  const [previewData, setPreviewData] = useState<PreviewPayload | null>(null);
-
-  const enterTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previewShownRef = useRef(false);
   const pointerRef = useRef({ x: -100, y: -100 });
 
   const dotX = useMotionValue(-100);
@@ -123,10 +106,6 @@ export function CustomCursor() {
   });
 
   const MIN_CURSOR_WIDTH = 768;
-
-  useEffect(() => {
-    previewShownRef.current = previewShown;
-  }, [previewShown]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -163,8 +142,6 @@ export function CustomCursor() {
         setPreviewTitle(next.previewTitle);
       if (previous.previewKind !== next.previewKind)
         setPreviewKind(next.previewKind);
-      if (previous.previewImage !== next.previewImage)
-        setPreviewImage(next.previewImage);
       if (previous.snapWidth !== next.snapWidth) setSnapWidth(next.snapWidth);
       if (previous.snapHeight !== next.snapHeight)
         setSnapHeight(next.snapHeight);
@@ -229,7 +206,7 @@ export function CustomCursor() {
         ),
       );
 
-      const previewLock = Boolean(nextPreviewKind) || previewShownRef.current;
+      const previewLock = Boolean(nextPreviewKind);
 
       const shouldSnap =
         Boolean(interactiveTarget) &&
@@ -334,69 +311,11 @@ export function CustomCursor() {
 
   const previewLive = active && !!previewKind && !!previewTitle;
 
-  useEffect(() => {
-    if (enterTimer.current) {
-      clearTimeout(enterTimer.current);
-      enterTimer.current = null;
-    }
-    if (exitTimer.current) {
-      clearTimeout(exitTimer.current);
-      exitTimer.current = null;
-    }
-
-    if (previewLive && previewKind) {
-      const next: PreviewPayload = {
-        title: previewTitle,
-        kind: previewKind,
-        image: previewImage,
-      };
-
-      if (previewShown) {
-        const rafId = window.requestAnimationFrame(() => {
-          setPreviewData(next);
-        });
-        return () => window.cancelAnimationFrame(rafId);
-      }
-
-      enterTimer.current = setTimeout(() => {
-        setPreviewData(next);
-        setPreviewShown(true);
-        enterTimer.current = null;
-      }, PREVIEW_ENTER_DELAY_MS);
-
-      return () => {
-        if (enterTimer.current) {
-          clearTimeout(enterTimer.current);
-          enterTimer.current = null;
-        }
-      };
-    }
-
-    exitTimer.current = setTimeout(() => {
-      setPreviewShown(false);
-      exitTimer.current = null;
-    }, PREVIEW_EXIT_MS);
-
-    return () => {
-      if (exitTimer.current) {
-        clearTimeout(exitTimer.current);
-        exitTimer.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [previewLive, previewTitle, previewKind, previewImage]);
-
-  const handlePreviewExitComplete = () => {
-    if (!previewLive) setPreviewData(null);
-  };
-
-  const cardOpen = visible && previewShown && !!previewData;
-
   const orbFrame = useMemo(() => {
     if (textMode) {
       return { width: 3, height: 24, radius: 999, kind: "text" as const };
     }
-    if (previewLive || previewShown) {
+    if (previewLive) {
       return { width: 12, height: 12, radius: 999, kind: "preview" as const };
     }
     if (cursorMode) {
@@ -418,7 +337,6 @@ export function CustomCursor() {
     active,
     cursorMode,
     previewLive,
-    previewShown,
     snapHeight,
     snapRadius,
     snapWidth,
@@ -546,112 +464,7 @@ export function CustomCursor() {
         />
       </motion.div>
 
-      {/* ── Preview card z=9998 (under dot, over toolbar) ── */}
-      <motion.div
-        className="pointer-events-none fixed left-0 top-0 z-[9998] hidden md:block"
-        style={{ x: orbX, y: orbY }}
-      >
-        <div
-          className="pointer-events-none"
-          style={{
-            transform: "translate(20px, -108px)",
-            transformOrigin: "bottom left",
-          }}
-        >
-          <AnimatePresence onExitComplete={handlePreviewExitComplete}>
-            {cardOpen && previewData ? (
-              <motion.div
-                key="preview-card"
-                initial={{ opacity: 0, scale: 0.94, filter: "blur(12px)" }}
-                animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-                exit={{
-                  opacity: 0,
-                  scale: 0.96,
-                  filter: "blur(12px)",
-                  transition: {
-                    opacity: { duration: 0.18, ease: EASE_SOFT },
-                    scale: { duration: 0.18, ease: EASE_SOFT },
-                    filter: { duration: 0.2 },
-                  },
-                }}
-                transition={{
-                  opacity: { duration: 0.2, ease: EASE_SOFT },
-                  scale: {
-                    type: "spring",
-                    stiffness: 380,
-                    damping: 30,
-                    mass: 0.7,
-                  },
-                  filter: { duration: 0.25 },
-                }}
-                style={{ transformOrigin: "bottom left" }}
-              >
-                <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111] shadow-[0_28px_80px_rgba(0,0,0,0.5)]">
-                  <div className="relative h-[110px] w-[180px] overflow-hidden bg-[#111]">
-                    <AnimatePresence mode="sync" initial={false}>
-                      {previewData.image ? (
-                        <motion.img
-                          key={previewData.image}
-                          src={previewData.image}
-                          alt=""
-                          className="absolute inset-0 h-full w-full object-cover"
-                          initial={{
-                            opacity: 0,
-                            scale: 1.04,
-                            filter: "blur(12px)",
-                          }}
-                          animate={{
-                            opacity: 1,
-                            scale: 1,
-                            filter: "blur(0px)",
-                          }}
-                          exit={{
-                            opacity: 0,
-                            filter: "blur(8px)",
-                            transition: { duration: 0.22, ease: EASE_SOFT },
-                          }}
-                          transition={{ duration: 0.4, ease: EASE_OUT }}
-                        />
-                      ) : null}
-                    </AnimatePresence>
-
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/36 to-transparent" />
-                    <div className="pointer-events-none absolute inset-0 opacity-[0.14] [background-image:linear-gradient(rgba(255,255,255,0.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:24px_24px]" />
-
-                    <div className="absolute bottom-3 left-3 right-3">
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={`${previewData.kind}-${previewData.title}`}
-                          initial={{ opacity: 0, y: 6, filter: "blur(8px)" }}
-                          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                          exit={{
-                            opacity: 0,
-                            y: -3,
-                            filter: "blur(6px)",
-                            transition: { duration: 0.16, ease: EASE_SOFT },
-                          }}
-                          transition={{
-                            duration: 0.3,
-                            ease: EASE_OUT,
-                            delay: 0.04,
-                          }}
-                        >
-                          <p className="text-[0.52rem] uppercase tracking-[0.28em] text-white/48">
-                            {previewData.kind}
-                          </p>
-                          <p className="mt-1 line-clamp-2 text-sm leading-5 text-white/88">
-                            {previewData.title}
-                          </p>
-                        </motion.div>
-                      </AnimatePresence>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-        </div>
-      </motion.div>
+      <DetailHoverPreview />
     </>
   );
 
