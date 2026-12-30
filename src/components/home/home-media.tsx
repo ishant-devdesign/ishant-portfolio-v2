@@ -4,10 +4,8 @@ import Image from "next/image";
 import { Music4 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function DeferredSpotifyEmbed({ src, title }: { src?: string; title?: string }) {
-  const [loaded, setLoaded] = useState(false);
-
-  if (loaded && src) {
+export function SpotifyEmbed({ src, title }: { src?: string; title?: string }) {
+  if (src) {
     return (
       <iframe
         className="spotify-iframe h-full w-full flex-1 rounded-2xl"
@@ -15,7 +13,8 @@ export function DeferredSpotifyEmbed({ src, title }: { src?: string; title?: str
         src={src}
         width="100%"
         frameBorder="0"
-        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+        allow="clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+        loading="eager"
         title={title || "Listen with me"}
       />
     );
@@ -28,17 +27,8 @@ export function DeferredSpotifyEmbed({ src, title }: { src?: string; title?: str
       </div>
       <p className="font-heading text-lg text-white">{title || "Listen with me"}</p>
       <p className="max-w-48 text-sm leading-6 text-white/60">
-        {src ? "Load the Spotify player to listen along." : "A playlist will appear here soon."}
+        A playlist will appear here soon.
       </p>
-      {src && (
-        <button
-          type="button"
-          onClick={() => setLoaded(true)}
-          className="rounded-full border border-white/15 bg-white/10 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
-        >
-          Load Spotify player
-        </button>
-      )}
     </div>
   );
 }

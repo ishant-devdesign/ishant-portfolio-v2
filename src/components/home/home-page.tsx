@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { DeferredArchiveAnimation, DeferredSpotifyEmbed, HomePetImage } from "./home-media";
+import { DeferredArchiveAnimation, SpotifyEmbed, HomePetImage } from "./home-media";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -935,7 +935,7 @@ export function HomePage({
                       className="mb-3 min-h-[1lh] w-full resize-none overflow-hidden rounded-[1.2rem] border border-white/8 bg-white/[0.02] px-4 py-3 text-sm leading-6 text-white/72 outline-none"
                     />
                   ) : null}
-                  <DeferredSpotifyEmbed
+                  <SpotifyEmbed
                     key={draft.spotifyEmbedUrl}
                     src={draft.spotifyEmbedUrl}
                     title={draft.spotifyTitle}
