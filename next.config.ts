@@ -6,7 +6,7 @@ const publicMediaPatterns = (() => {
   try {
     const url = new URL(supabaseUrl);
     if (url.protocol !== "https:") return [];
-    return ["pet-media", "archive-media"].map((bucket) =>
+    return ["pet-media", "archive-media", "blog-media", "project-media"].map((bucket) =>
       new URL(`/storage/v1/object/public/${bucket}/**`, url.origin),
     );
   } catch {

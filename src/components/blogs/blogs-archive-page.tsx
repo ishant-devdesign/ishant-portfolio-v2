@@ -5,10 +5,10 @@ import Link from "next/link";
 import { RevealInView } from "@/components/motion/reveal-in-view";
 import { useAdminSession } from "@/components/admin/admin-session-provider";
 import type { Blog } from "@/lib/site-config";
-import { MockMedia } from "@/components/ui/mock-media";
 import { ChevronLeft } from "lucide-react";
 import { BLOG_TOPICS, collectContentFilters, matchesContentFilter, resolveContentFilter, visibleArchiveContent, type ContentFilter } from "@/lib/content-filters";
 import { ArchiveTagFilters } from "@/components/shared/archive-tag-filters";
+import { EditorialPreviewCard } from "@/components/content/editorial-preview-card";
 import { RssSubscribeButton } from "@/components/content/rss-subscribe-button";
 
 export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
@@ -86,66 +86,7 @@ export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
         <div className="space-y-5">
           {latestBlog ? (
             <RevealInView>
-              <Link
-                href={`/blogs/${latestBlog.slug}`}
-                className="grid gap-5 rounded-[2rem] border border-white/10 bg-white/[0.03] p-4 transition-colors hover:bg-white/[0.05] lg:grid-cols-[minmax(320px,0.95fr)_minmax(0,1.05fr)]"
-                data-cursor="Read blog"
-                data-cursor-preview="blog"
-                data-cursor-title={latestBlog.title}
-                data-cursor-image={latestBlog.heroImage}
-              >
-                {latestBlog.heroImage ? (
-                  <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-black/20">
-                    <img
-                      src={latestBlog.heroImage}
-                      alt={latestBlog.title}
-                      className="h-full min-h-[260px] w-full object-cover"
-                    />
-                  </div>
-                ) : (
-                  <MockMedia
-                    title={latestBlog.title}
-                    subtitle={latestBlog.tags.join(" · ")}
-                    tone="plum"
-                  />
-                )}
-                <div className="flex flex-col justify-between gap-6 p-2 sm:p-4">
-                  <div className="space-y-2">
-                    <p className="text-[0.66rem] uppercase tracking-[0.36em] text-white/30">
-                      {latestBlog.publishedAt} · {latestBlog.readingTime}
-                    </p>
-                    <h3 className="font-heading text-2xl text-white sm:text-3xl">
-                      {latestBlog.title}
-                    </h3>
-                    {showAdminCreate ? (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <span
-                          className={
-                            latestBlog.status === "published"
-                              ? "rounded-full border border-emerald-400/18 bg-emerald-500/8 px-3 py-1 text-xs text-emerald-200/80"
-                              : "rounded-full border border-amber-400/18 bg-amber-500/8 px-3 py-1 text-xs text-amber-200/80"
-                          }
-                        >
-                          {latestBlog.status}
-                        </span>
-                      </div>
-                    ) : null}
-                    <p className="mt-4 max-w-2xl text-base leading-7 text-white/58 sm:text-lg sm:leading-8">
-                      {latestBlog.excerpt}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {latestBlog.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full border border-white/10 px-3 py-1 text-xs text-white/44"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </Link>
+              <EditorialPreviewCard kind="blog" entry={latestBlog} featured showStatus={showAdminCreate} cursorLabel="Read blog" />
             </RevealInView>
           ) : (
             <RevealInView>
@@ -200,54 +141,15 @@ export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
               </Link>
             </RevealInView>
           ) : null}
-          {archiveBlogs.map((blog, index) => (
-            <RevealInView key={blog.slug} delay={index * 0.04}>
-              <Link
-                href={`/blogs/${blog.slug}`}
-                className="grid gap-4 rounded-[1.6rem] border border-white/8 px-4 py-4 transition-colors hover:bg-white/[0.03] sm:grid-cols-[150px_minmax(0,1fr)_120px] sm:px-5"
-                data-cursor="Read"
-                data-cursor-preview="blog"
-                data-cursor-title={blog.title}
-                data-cursor-image={blog.heroImage}
-              >
-                <p className="text-sm text-white/34">{blog.publishedAt}</p>
-                <div>
-                  <h3 className="font-heading text-xl text-white sm:text-2xl">
-                    {blog.title}
-                  </h3>
-                  {showAdminCreate ? (
-                    <div className="mt-2 flex flex-wrap gap-2 text-xs text-white/38">
-                      <span
-                        className={
-                          blog.status === "published"
-                            ? "rounded-full border border-emerald-400/18 bg-emerald-500/8 px-3 py-1 text-emerald-200/80"
-                            : "rounded-full border border-amber-400/18 bg-amber-500/8 px-3 py-1 text-amber-200/80"
-                        }
-                      >
-                        {blog.status}
-                      </span>
-                    </div>
-                  ) : null}
-                  <p className="mt-3 text-sm leading-6 text-white/56">
-                    {blog.excerpt}
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {blog.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full border border-white/10 px-3 py-1 text-xs text-white/42"
-                      >
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex items-start justify-end text-sm text-white/40 sm:text-right">
-                  <p>{blog.readingTime}</p>
-                </div>
-              </Link>
-            </RevealInView>
-          ))}
+          {archiveBlogs.length > 0 ? (
+            <div data-preview-grid="" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {archiveBlogs.map((blog, index) => (
+                <RevealInView key={blog.slug} delay={Math.min(index, 6) * 0.04}>
+                  <EditorialPreviewCard kind="blog" entry={blog} showStatus={showAdminCreate} cursorLabel="Read" />
+                </RevealInView>
+              ))}
+            </div>
+          ) : null}
 
           {archiveBlogs.length === 0 ? (
             <RevealInView>

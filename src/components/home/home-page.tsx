@@ -32,6 +32,7 @@ import {
 import { buttonClasses } from "@/components/ui/button";
 import { SideNavRail } from "@/components/nav/side-nav-rail";
 import { MockMedia } from "@/components/ui/mock-media";
+import { EditorialPreviewCard } from "@/components/content/editorial-preview-card";
 import { RevealInView } from "@/components/motion/reveal-in-view";
 import { useExperience } from "@/components/motion/experience-provider";
 import type {
@@ -956,37 +957,17 @@ export function HomePage({
               Projects shaped by real users, real requirements, and real
               business goals.
             </p>
-            <div className="space-y-3">
-              {featuredProjects.map((project, index) => (
-                <Link
-                  key={project.slug}
-                  href={`/projects/${project.slug}`}
-                  className="group block rounded-[2rem] border border-white/8 px-5 py-5 transition-colors bg-white/[0.03]  hover:bg-white/[0.05] sm:px-6"
-                  data-cursor="View project"
-                  data-cursor-preview="project"
-                  data-cursor-title={project.title}
-                  data-cursor-image={project.heroImage}
-                >
-                  <div className="grid gap-4 md:grid-cols-[110px_minmax(0,1fr)_220px] md:items-start">
-                    <p className="text-[0.68rem] uppercase tracking-[0.34em] text-white/30">
-                      0{index + 1}
-                    </p>
-                    <div>
-                      <h3 className="font-heading text-2xl text-white transition-colors group-hover:text-white/86 sm:text-[2rem]">
-                        {project.title}
-                      </h3>
-                      <p className="mt-3 max-w-2xl text-sm leading-6 text-white/58 sm:text-base sm:leading-7">
-                        {project.summary}
-                      </p>
-                    </div>
-                    <div className="space-y-2 text-sm text-white/40 md:text-right">
-                      <p>{project.sector}</p>
-                      <p>{project.yearLabel}</p>
-                      <p>{project.role}</p>
-                    </div>
-                  </div>
-                </Link>
-              ))}
+            <div className="space-y-4">
+              {featuredProjects[0] ? (
+                <EditorialPreviewCard kind="project" entry={featuredProjects[0]} featured showTags={false} indexLabel="01" cursorLabel="View project" />
+              ) : null}
+              {featuredProjects.length > 1 ? (
+                <div data-preview-grid="" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {featuredProjects.slice(1, 4).map((project, index) => (
+                    <EditorialPreviewCard key={project.slug} kind="project" entry={project} showTags={false} indexLabel={`0${index + 2}`} cursorLabel="View project" />
+                  ))}
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="flex justify-end mt-3">
@@ -1842,43 +1823,17 @@ export function HomePage({
               Thoughts collected between commits, prototypes, and production
               releases.
             </p>
-            <div className="space-y-3">
-              {recentBlogs.map((blog) => (
-                <Link
-                  key={blog.slug}
-                  href={`/blogs/${blog.slug}`}
-                  className="group grid gap-4 rounded-[1.7rem] border border-white/8 px-4 py-4 transition-colors bg-white/[0.03]  hover:bg-white/[0.05] sm:grid-cols-[150px_minmax(0,1fr)_120px] sm:px-5"
-                  data-cursor="Read blog"
-                  data-cursor-preview="blog"
-                  data-cursor-title={blog.title}
-                  data-cursor-image={blog.heroImage}
-                >
-                  <p className="text-sm text-white/34">{blog.publishedAt}</p>
-                  <div>
-                    <h3 className="text-xl leading-tight tracking-[-0.03em] text-white sm:text-2xl">
-                      {blog.title}
-                    </h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-white/54">
-                      {blog.excerpt}
-                    </p>
-                    {blog.tags.length ? (
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        {blog.tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="rounded-full border border-white/10 px-3 py-1 text-xs text-white/42"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="flex items-start justify-between gap-4 text-sm text-white/36 sm:block sm:text-right">
-                    <p>{blog.readingTime}</p>
-                  </div>
-                </Link>
-              ))}
+            <div className="space-y-4">
+              {recentBlogs[0] ? (
+                <EditorialPreviewCard kind="blog" entry={recentBlogs[0]} featured cursorLabel="Read blog" />
+              ) : null}
+              {recentBlogs.length > 1 ? (
+                <div data-preview-grid="" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  {recentBlogs.slice(1, 4).map(blog => (
+                    <EditorialPreviewCard key={blog.slug} kind="blog" entry={blog} cursorLabel="Read blog" />
+                  ))}
+                </div>
+              ) : null}
             </div>
             <div className="flex justify-end">
               <Link
