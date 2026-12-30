@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
+import { DeferredArchiveAnimation, DeferredSpotifyEmbed, HomePetImage } from "./home-media";
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -933,14 +935,9 @@ export function HomePage({
                       className="mb-3 min-h-[1lh] w-full resize-none overflow-hidden rounded-[1.2rem] border border-white/8 bg-white/[0.02] px-4 py-3 text-sm leading-6 text-white/72 outline-none"
                     />
                   ) : null}
-                  <iframe
-                    className="spotify-iframe h-full w-full flex-1 rounded-2xl"
-                    data-cursor-hide="true"
+                  <DeferredSpotifyEmbed
+                    key={draft.spotifyEmbedUrl}
                     src={draft.spotifyEmbedUrl}
-                    width="100%"
-                    frameBorder="0"
-                    allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-                    loading="eager"
                     title={draft.spotifyTitle}
                   />
                 </motion.div>
@@ -1101,8 +1098,12 @@ export function HomePage({
               <div className="col-span-1 h-full">
                 <div className="mb-4 break-inside-avoid">
                   <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                    <img
+                    <Image
                       src="/archive-preview/image-1.jpg"
+                      width={691}
+                      height={1001}
+                      sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                      loading="lazy"
                       alt="Creative archive preview"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
@@ -1111,8 +1112,12 @@ export function HomePage({
 
                 <div className="break-inside-avoid">
                   <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                    <img
+                    <Image
                       src="/archive-preview/image-2.png"
+                      width={1920}
+                      height={1080}
+                      sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                      loading="lazy"
                       alt="Creative archive preview"
                       className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
@@ -1123,8 +1128,12 @@ export function HomePage({
               <div className="col-span-1 h-full">
                 <div className="mb-4 break-inside-avoid">
                   <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                    <img
+                    <Image
                       src="/archive-preview/image-3.jpg"
+                      width={2048}
+                      height={2048}
+                      sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                      loading="lazy"
                       alt="Creative archive preview"
                       className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
@@ -1133,11 +1142,7 @@ export function HomePage({
 
                 <div className="break-inside-avoid">
                   <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                    <img
-                      src="/archive-preview/gif-1.gif"
-                      alt="Creative archive preview"
-                      className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                    />
+                    <DeferredArchiveAnimation />
                   </div>
                 </div>
               </div>
@@ -1150,8 +1155,12 @@ export function HomePage({
             <div className="mt-10 gap-4 columns-2 xl:columns-3 hidden sm:block">
               <div className="mb-4 break-inside-avoid">
                 <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                  <img
+                  <Image
                     src="/archive-preview/image-1.jpg"
+                    width={691}
+                    height={1001}
+                    sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                    loading="lazy"
                     alt="Creative archive preview"
                     className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
@@ -1160,8 +1169,12 @@ export function HomePage({
 
               <div className="mb-4 break-inside-avoid">
                 <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                  <img
+                  <Image
                     src="/archive-preview/image-2.png"
+                    width={1920}
+                    height={1080}
+                    sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                    loading="lazy"
                     alt="Creative archive preview"
                     className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
@@ -1170,8 +1183,12 @@ export function HomePage({
 
               <div className="mb-4 break-inside-avoid">
                 <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                  <img
+                  <Image
                     src="/archive-preview/image-3.jpg"
+                    width={2048}
+                    height={2048}
+                    sizes="(max-width: 639px) 50vw, (max-width: 1279px) 40vw, 28vw"
+                    loading="lazy"
                     alt="Creative archive preview"
                     className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
@@ -1180,11 +1197,7 @@ export function HomePage({
 
               <div className="mb-4 break-inside-avoid">
                 <div className="group overflow-hidden rounded-[1.6rem] border border-white/10 bg-black/20">
-                  <img
-                    src="/archive-preview/gif-1.gif"
-                    alt="Creative archive preview"
-                    className="h-auto w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
+                  <DeferredArchiveAnimation />
                 </div>
               </div>
 
@@ -1897,13 +1910,7 @@ export function HomePage({
                   className="rounded-[2rem] border border-white/10 bg-white/[0.03] p-4"
                 >
                   {pet.homeImage ? (
-                    <div className="overflow-hidden rounded-[2rem] border border-white/10 bg-black/20">
-                      <img
-                        src={pet.homeImage}
-                        alt={pet.name}
-                        className="aspect-[4/5] w-full object-cover"
-                      />
-                    </div>
+                    <HomePetImage src={pet.homeImage} alt={pet.name} />
                   ) : (
                     <MockMedia
                       title={pet.name}
