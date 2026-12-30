@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ListenCard } from "@/components/reader/listen-card";
 import { PreviewCardImage } from "./preview-card-image";
 import { MockMedia } from "@/components/ui/mock-media";
 import { cn } from "@/lib/utils";
@@ -55,9 +56,10 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
     </div>
   );
 
-  return (
+  const href=`/${kind === "blog" ? "blogs" : "projects"}/${entry.slug}`;
+  const card=(
     <Link
-      href={`/${kind === "blog" ? "blogs" : "projects"}/${entry.slug}`}
+      href={href}
       data-editorial-preview={featured ? "featured" : "grid"}
       data-cursor={cursorLabel}
       data-cursor-preview={kind}
@@ -114,4 +116,5 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
       ) : null}
     </Link>
   );
+  return entry.status==="published" ? <ListenCard href={href} title={entry.title}>{card}</ListenCard> : card;
 }

@@ -145,7 +145,7 @@ function collectElementText(el: HTMLElement): {
   spokenToRawOffset: (offset: number) => number;
   words: WordToken[];
 } {
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+  const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       let parent = (node as Text).parentElement;
       while (parent && parent !== el) {
@@ -199,7 +199,7 @@ function collectElementText(el: HTMLElement): {
     const trailing = text.slice(end, end + 3);
     const sentenceEnd = /^[.!?…]+/.test(trailing);
 
-    const range = document.createRange();
+    const range = el.ownerDocument.createRange();
     const s = locate(start);
     const e = locate(end);
     range.setStart(s.node, Math.min(s.offset, s.node.length));

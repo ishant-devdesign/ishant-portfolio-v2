@@ -15,6 +15,8 @@ import { getLiveSiteSettings } from "@/lib/content";
 import { getAdminContext } from "@/lib/auth/admin";
 import { cn } from "@/lib/utils";
 import { Suspense } from "react";
+import { ReaderProvider } from "@/components/reader/reader-provider";
+import { PersistentReaderDock } from "@/components/reader/persistent-reader-dock";
 import { PortfolioAnalytics } from "@/components/analytics/portfolio-analytics";
 
 /** Canonical production origin — the single source for every SEO URL. */
@@ -301,9 +303,12 @@ export default async function RootLayout({
       </head>
       <body className="min-h-full bg-[#050505] font-sans text-white antialiased">
         <AdminSessionProvider initialAdmin={adminContext}>
-          <ExperienceProvider settings={siteSettings}>
-            <ConfirmDialogProvider>{children}</ConfirmDialogProvider>
-          </ExperienceProvider>
+          <ReaderProvider>
+            <ExperienceProvider settings={siteSettings}>
+              <ConfirmDialogProvider>{children}</ConfirmDialogProvider>
+              <PersistentReaderDock />
+            </ExperienceProvider>
+          </ReaderProvider>
           <AdminFloatPill />
           <Suspense fallback={null}>
             <PortfolioAnalytics />

@@ -276,7 +276,7 @@ export function ProjectDetailShell({
         </section>
 
         <section className="space-y-8 pb-12 sm:pb-16">
-          {!isEditing ? <ArticleReader containerRef={articleRef} /> : null}
+          {!isEditing ? <ArticleReader containerRef={articleRef} href={`/projects/${project.slug}`} title={project.title} /> : null}
             <RevealInView delay={0.08} instantOnDetailLanding={!isEditing&&!isNew? `/projects/${project.slug}`:undefined}>
               <div data-detail-meta className="max-w-3xl rounded-[2rem] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.02))] p-5">
                 <div className="flex items-center gap-2.5">
