@@ -185,8 +185,11 @@ export function CustomCursor() {
       const previewHost = target.closest(
         "[data-cursor-preview]",
       ) as HTMLElement | null;
+      // Some accessible range inputs have a media-style outer pill. Snap
+      // the ring to that pill, not the invisible native input hit area.
+      const parentSnap=target.closest("[data-cursor-snap-parent='true']")?.parentElement?.closest<HTMLElement>("[data-cursor]")??null;
       const interactiveTarget =
-        previewHost ??
+        previewHost ?? parentSnap ??
         (target.closest(
           "[data-cursor], button, input, textarea",
         ) as HTMLElement | null);
@@ -199,7 +202,7 @@ export function CustomCursor() {
       const nextCursorMode =
         (interactiveTarget?.dataset.cursorMode as CursorMode) ?? null;
 
-      const nextTextMode = Boolean(
+      const nextTextMode = !parentSnap && Boolean(
         target.closest(
           "input, textarea, [contenteditable='true'], [contenteditable='']",
         ),
@@ -360,6 +363,7 @@ export function CustomCursor() {
         transition={{ duration: 0.12, ease: EASE_OUT }}
       >
         <motion.div
+          data-custom-cursor-dot
           className="relative flex items-center justify-center"
           style={{
             x: "-50%",
@@ -422,6 +426,7 @@ export function CustomCursor() {
         transition={{ duration: 0.2, ease: EASE_OUT }}
       >
         <motion.div
+          data-custom-cursor-ring
           className="box-border"
           style={{
             x: "-50%",

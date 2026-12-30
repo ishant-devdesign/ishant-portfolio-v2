@@ -12,7 +12,7 @@ const MENU_EVENT="portfolio-listen-menu:open";
 
 /** An ordinary link remains the card's primary action. Listen is a small
  * independent, always-visible button at the lower-right edge. */
-export function ListenCard({href,title,children}:{href:string;title:string;children:ReactNode}){
+export function ListenCard({href,title,children,featured=false}:{href:string;title:string;children:ReactNode;featured?:boolean}){
   const site=useListenMenu();
   const id=useId();
   const [open,setOpen]=useState(false);
@@ -73,11 +73,11 @@ export function ListenCard({href,title,children}:{href:string;title:string;child
   },[open]);
   if(!site)return <>{children}</>;
   const current=site.source?.href===href&&(site.sessionActive||site.loading);
-  return <div className="relative h-full min-w-0 [&>a]:pb-14">
+  return <div className={`relative h-full min-w-0 ${featured?"":"[&>a]:pb-14"}`}>
       {children}
       <button ref={buttonRef} type="button" aria-label={`Listen to ${title}`} aria-expanded={open} aria-controls={id} title={current?(site.playing?"Playing":"Resume audio"):"Listen"}
         data-listen-card-trigger data-cursor="Listen"
-        className={`absolute bottom-3 right-3 z-10 flex size-10 items-center justify-center rounded-full border border-white/12 bg-black/65 text-white/85 shadow-lg backdrop-blur-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white sm:bottom-4 sm:right-4 ${current?"border-amber-200/30 text-amber-100":""}`}
+        className={`absolute z-10 flex size-10 items-center justify-center rounded-full border border-white/12 bg-black/65 text-white/85 shadow-lg backdrop-blur-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${featured?"bottom-4 right-4 sm:bottom-5 sm:right-5 lg:bottom-7 lg:right-6":"bottom-3 right-3 sm:bottom-4 sm:right-4"} ${current?"border-amber-200/30 text-amber-100":""}`}
         onClick={event=>{if(open)close();else{openWithKeyboard.current=event.detail===0;window.dispatchEvent(new CustomEvent(MENU_EVENT,{detail:id}));setOpen(true);}}}
         ><Headphones size={17}/></button>
       {open&&typeof document!=="undefined"&&createPortal(
