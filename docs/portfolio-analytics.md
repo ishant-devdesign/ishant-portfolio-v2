@@ -1,14 +1,14 @@
 # Portfolio Analytics rollout
 
 The portfolio uses basic consent mode, with Google Analytics disabled until
-an anonymous visitor explicitly chooses **Allow analytics**. The default
+an anonymous visitor explicitly chooses **Accept all** or enables optional analytics and saves preferences. The default
 public measurement ID is `G-3M3JTMZS15`, verified for the Portfolio Web stream.
 If deployment configuration intentionally changes the property, set
 `NEXT_PUBLIC_GA_MEASUREMENT_ID` to its validated GA4 measurement ID; do not
 use a different site's ID. No database migration or secret is needed.
 
-The choice persists locally on the first-party site. Visitors can decline
-without losing functionality, and can reopen **Privacy settings** at any time
+The choice persists locally on the first-party site. The banner separates necessary site technologies (always active) from optional analytics (off by default). Visitors can reject optional analytics
+without losing functionality, and can reopen **Cookie settings** at any time
 to decline or opt in again. Withdrawal sets Google's disable flag, clears
 only GA first-party cookies and stops Vercel Speed Insights delivery.
 Signed-in users (including an administrator using public preview), auth
@@ -33,7 +33,7 @@ Do not change other properties.
 After deployment, test in a clean **signed-out** browser:
 1. Before deciding, and after decline, verify no Google tag request or GA
    cookies and no GA4 Realtime event for that visit.
-2. Reopen Privacy settings and grant consent. Confirm one script request with
+2. Reopen Cookie settings, enable optional analytics, and save preferences. Confirm one script request with
    the correct measurement ID. Check Realtime/DebugView for one initial
    `page_view`; navigate to another public route and confirm one new view.
 3. Change only a query string or hash; confirm no additional pageview.
