@@ -1,12 +1,14 @@
 import type { NextConfig } from "next";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const petImagePattern = (() => {
+const publicMediaPatterns = (() => {
   if (!supabaseUrl) return [];
   try {
     const url = new URL(supabaseUrl);
     if (url.protocol !== "https:") return [];
-    return [new URL("/storage/v1/object/public/pet-media/**", url.origin)];
+    return ["pet-media", "archive-media"].map((bucket) =>
+      new URL(`/storage/v1/object/public/${bucket}/**`, url.origin),
+    );
   } catch {
     return [];
   }
@@ -14,7 +16,8 @@ const petImagePattern = (() => {
 
 const nextConfig: NextConfig = {
   images: {
-    remotePatterns: petImagePattern,
+    remotePatterns: publicMediaPatterns,
+    maximumRedirects: 0,
   },
   experimental: {
     // Allow larger request bodies for file uploads (default is 10MB)

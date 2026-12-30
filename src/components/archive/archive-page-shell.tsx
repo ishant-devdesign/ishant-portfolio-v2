@@ -1086,6 +1086,7 @@ export function ArchivePageShell({
                               {blockItems.length > 0 ? (
                                 <MediaMasonry
                                   items={blockItems}
+                                  prioritizeFirst={index === 0}
                                   onItemClick={(itemId) =>
                                     setActiveIndex(
                                       items.findIndex((item) => item.id === itemId),
