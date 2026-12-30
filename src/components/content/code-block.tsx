@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PrismAsyncLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import tsx from "react-syntax-highlighter/dist/cjs/languages/prism/tsx";
 import jsx from "react-syntax-highlighter/dist/cjs/languages/prism/jsx";
@@ -26,9 +26,11 @@ import markdown from "react-syntax-highlighter/dist/cjs/languages/prism/markdown
 import yaml from "react-syntax-highlighter/dist/cjs/languages/prism/yaml";
 import scss from "react-syntax-highlighter/dist/cjs/languages/prism/scss";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
-import { Check, Code, Copy, FileCode, FolderOpen, Monitor, Smartphone, Play, RefreshCw, Moon, Sun, Plus, Trash2, Maximize2, Minimize2, PanelTop, Columns2 } from "lucide-react";
+import { Check, Code, Copy, FileCode, FolderOpen, Monitor, Smartphone, Play, RefreshCw, Moon, Sun, Plus, Trash2, Maximize2, Minimize2, PanelTop, Columns2, WandSparkles } from "lucide-react";
 import { CODE_LANGUAGES, readCodeWorkspace, serializeCodeWorkspace, validFilePath, languageForPath, languageLabel, defaultFileName, normalizeCodeLanguage, previewMode, codeLabDocument, MAX_CODE_FILES, MAX_FILE_CHARS, type CodeWorkspace, type CodeFile } from "@/lib/code-lab";
 import { cn } from "@/lib/utils";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { codeFormatParser, formatCode } from "@/lib/code-format";
 
 SyntaxHighlighter.registerLanguage("jsx", jsx);
 SyntaxHighlighter.registerLanguage("tsx", tsx);
@@ -86,13 +88,22 @@ async function loadRuntime(mode: string) {
 }
 
 type Layout = "stack" | "split" | "code" | "preview";
-const control = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:opacity-40 disabled:cursor-not-allowed";
-const inputStyle = "min-w-0 rounded-lg border border-white/12 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-white/50";
+const control = "inline-flex items-center justify-center gap-1.5 rounded-full border border-white/10 bg-white/[0.035] px-3 py-2 text-xs text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/80 disabled:opacity-40 disabled:cursor-not-allowed";
+const inputStyle = "min-w-0 rounded-full border border-white/12 bg-white/[0.04] px-4 py-2 text-sm text-white outline-none focus:border-white/50";
+const activeControl = "!border-white !bg-white !text-black hover:!bg-white/85";
+const dropdownButton = "h-10 !rounded-full !border-white/10 !bg-white/[0.06] !px-4 !text-xs !font-semibold hover:!bg-white/[0.1]";
+const languageOptions = CODE_LANGUAGES.map(([value,label]) => ({ value, label: label + (previewMode(value) ? " — Preview available" : " — Code only") }));
 function GripLabel({ children }: { children: React.ReactNode }) {
   return <span className="text-[10px] uppercase tracking-[0.15em] text-white/55">{children}</span>;
 }
 
-export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onChange?: (data: Record<string, unknown>) => void }) {
+export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
+  data: Record<string, unknown>;
+  onChange?: (data: Record<string, unknown>) => void;
+  dragHandle?: ReactNode;
+  onDuplicate?: () => void;
+  onDelete?: () => void;
+}) {
   const workspace = useMemo(() => readCodeWorkspace(data), [data]);
   const editable = Boolean(onChange);
   const [activePath, setActivePath] = useState(workspace.entry);
@@ -105,6 +116,15 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
   const [light, setLight] = useState(false);
   const [height, setHeight] = useState(320);
   const [wrap, setWrap] = useState(true);
+  const autoFormat = Boolean(data.autoFormat);
+  const [formatting, setFormatting] = useState(false);
+  const [formatMessage, setFormatMessage] = useState("");
+  const [publicFormat, setPublicFormat] = useState<{ key: string; code: string } | null>(null);
+  const formatKey = file.language + "\0" + file.code;
+  const formatSupported = Boolean(codeFormatParser(file.language));
+  const latest = useRef({ data, workspace, onChange });
+  useLayoutEffect(() => { latest.current = { data, workspace, onChange }; }, [data, workspace, onChange]);
+  const pendingFormats = useRef(new Set<string>());
   const [copied, setCopied] = useState(false);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
@@ -119,6 +139,53 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
   const panelRef = useRef<HTMLDivElement>(null);
   const copyTimer = useRef<number | null>(null);
   const sourceKey = JSON.stringify(workspace);
+  const showCode = !visible || layout !== "preview";
+  const showOutput = visible && layout !== "code";
+  const presentationPending = !editable && showCode && formatSupported && publicFormat?.key !== formatKey;
+  const displayCode = !editable && publicFormat?.key === formatKey ? publicFormat.code : file.code;
+
+  useEffect(() => {
+    if (editable || !showCode || !formatSupported) return;
+    let active = true;
+    void formatCode(file.code, file.language).catch(() => file.code).then(code => {
+      if (active) setPublicFormat({ key: formatKey, code });
+    });
+    return () => { active = false; };
+  }, [editable, file.code, file.language, formatKey, formatSupported, showCode]);
+
+  async function formatFile(target: CodeFile, manual = false) {
+    if (!onChange || !codeFormatParser(target.language) || !target.code.trim()) return;
+    const key = target.path + "\0" + target.code;
+    if (pendingFormats.current.has(key)) return;
+    pendingFormats.current.add(key);
+    setFormatting(true);
+    setFormatMessage("");
+    try {
+      const code = await formatCode(target.code, target.language);
+      if (!mounted.current) return;
+      const current = latest.current;
+      const unchanged = current.workspace.files.find(item => item.path === target.path);
+      // A slow formatter must never overwrite newer edits or recreate deleted files.
+      if (!unchanged || unchanged.code !== target.code || unchanged.language !== target.language) return;
+      if (code !== target.code) {
+        const next = { ...current.workspace, files: current.workspace.files.map(item => item.path === target.path ? { ...item, code } : item) };
+        current.onChange?.({ ...current.data, ...serializeCodeWorkspace(next) });
+      }
+      if (manual) setFormatMessage(code === target.code ? "Already formatted" : "Formatted");
+    } catch {
+      if (mounted.current) setFormatMessage("Could not format this file. Check the syntax; the source was preserved.");
+    } finally {
+      pendingFormats.current.delete(key);
+      if (mounted.current) setFormatting(pendingFormats.current.size > 0);
+    }
+  }
+  function selectFile(path: string) {
+    if (editable && autoFormat && path !== file.path) void formatFile(file);
+    setActivePath(path);
+    setError("");
+    setCopied(false);
+    setFormatMessage("");
+  }
   // A run captures a snapshot so edits don't constantly restart the iframe.
   const run = async (target: CodeWorkspace, newLight: boolean) => {
     const id = ++runId.current;
@@ -193,7 +260,7 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
   }
   async function copy() {
     try {
-      await navigator.clipboard.writeText(file.code); setCopied(true);
+      await navigator.clipboard.writeText(displayCode); setCopied(true);
       if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
       copyTimer.current = window.setTimeout(() => setCopied(false), 1500);
     } catch { setError("Clipboard access was denied. You can select and copy the code manually."); }
@@ -205,97 +272,107 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
     } catch { setError("Fullscreen isn't available in this browser."); }
   }
 
-  const showCode = !visible || layout !== "preview";
-  const showOutput = visible && layout !== "code";
   const dirty = runtimeState?.source !== sourceKey;
   const editor = (
-    <div className="min-w-0 overflow-hidden bg-[#101114]">
+    <div className="min-w-0 overflow-hidden bg-[#101010]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-2.5">
-        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-white/75"><FileCode size={15} className="shrink-0 text-sky-300/80" /><span className="break-all">{file.path}</span></span>
+        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-white/75"><FileCode size={15} className="shrink-0 text-white/65" /><span className="break-all">{file.path}</span></span>
         <div className="flex gap-1.5">
-          <button type="button" title="Wrap long lines" aria-pressed={wrap} className={cn(control, wrap && "bg-white/10 text-white")} onClick={() => setWrap(current => !current)}>Wrap</button>
-          <button type="button" className={control} onClick={copy}>{copied ? <Check size={14}/> : <Copy size={14}/>} {copied ? "Copied" : "Copy"}</button>
+          {editable && formatSupported ? <button type="button" title="Format selected file with Prettier" aria-label="Format code" disabled={formatting} className={control} onClick={() => void formatFile(file, true)}><WandSparkles size={14}/> {formatting ? "Formatting…" : "Format"}</button> : null}
+          <button type="button" title="Wrap long lines" aria-pressed={wrap} className={cn(control, wrap && activeControl)} onClick={() => setWrap(current => !current)}>{wrap ? <Check size={14}/> : null} Wrap: {wrap ? "On" : "Off"}</button>
+          <button type="button" className={control} disabled={presentationPending} onClick={copy}>{copied ? <Check size={14}/> : <Copy size={14}/>} {copied ? "Copied" : "Copy"}</button>
         </div>
       </div>
+      {editable && formatMessage ? <p role="status" className="border-b border-white/8 px-4 py-2 text-xs text-white/65">{formatMessage}</p> : null}
       {editable ? (
         <textarea aria-label={"Code in " + file.path} value={file.code} maxLength={MAX_FILE_CHARS}
           onChange={event => changeFile({ code: event.target.value })}
+          onBlur={() => { if (autoFormat) void formatFile(file); }}
           wrap={wrap ? "soft" : "off"} spellCheck={false} autoCapitalize="off" autoCorrect="off"
           placeholder="// Write your code here"
           className="block min-h-[160px] w-full resize-y overflow-auto bg-transparent p-4 font-mono text-[13px] leading-6 text-white/90 outline-none focus:bg-white/[0.025]"
           style={{ height: Math.max(210, Math.min(height, 440)) }} />
       ) : (
         <div className="max-h-[420px] overflow-auto">
-          <SyntaxHighlighter language={file.language === "xml" ? "markup" : file.language} style={vscDarkPlus}
+          {presentationPending ? <p role="status" className="p-4 text-xs text-white/55">Formatting code…</p> : <SyntaxHighlighter language={file.language === "xml" ? "markup" : file.language} style={vscDarkPlus}
             showLineNumbers wrapLongLines={wrap}
             codeTagProps={{ style: { whiteSpace: wrap ? "pre-wrap" : "pre", overflowWrap: wrap ? "anywhere" : "normal", wordBreak: "normal" } }}
             lineProps={wrap ? { style: { display: "block", whiteSpace: "pre-wrap", overflowWrap: "anywhere" } } : {}}
             customStyle={{ margin: 0, padding: "1rem", background: "transparent", fontSize: "0.8rem", lineHeight: 1.75 }}
-            lineNumberStyle={{ color: "#737782", minWidth: "2.5em" }}>{file.code || "// Empty file"}</SyntaxHighlighter>
+            lineNumberStyle={{ color: "#737782", minWidth: "2.5em" }}>{displayCode || "// Empty file"}</SyntaxHighlighter>}
         </div>
       )}
     </div>
   );
   const output = showOutput ? (
-    <div className="min-w-0 border-b border-white/10 bg-[#0c0e12]">
+    <div className="min-w-0 border-b border-white/10 bg-[#101010]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5">
         <div className="flex items-center gap-2"><span className="size-2 rounded-full bg-emerald-400"/><GripLabel>Preview</GripLabel>{dirty && editable ? <span className="text-[11px] text-amber-200">Run to apply edits</span> : null}</div>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className={control} title="Desktop viewport" aria-label="Desktop viewport" aria-pressed={!mobile} onClick={() => setMobile(false)}><Monitor size={15}/></button>
-          <button type="button" className={control} title="Mobile viewport" aria-label="Mobile viewport" aria-pressed={mobile} onClick={() => setMobile(true)}><Smartphone size={15}/></button>
+          <button type="button" className={cn(control, !mobile && activeControl)} title="Desktop viewport" aria-label="Desktop viewport" aria-pressed={!mobile} onClick={() => setMobile(false)}><Monitor size={15}/></button>
+          <button type="button" className={cn(control, mobile && activeControl)} title="Mobile viewport" aria-label="Mobile viewport" aria-pressed={mobile} onClick={() => setMobile(true)}><Smartphone size={15}/></button>
           <button type="button" className={control} onClick={() => {setLight(!light); void run(workspace, !light);}} aria-label={light ? "Dark preview theme" : "Light preview theme"}>{light ? <Moon size={15}/> : <Sun size={15}/>}</button>
           <button type="button" className={control} onClick={() => void run(workspace, light)} disabled={running && runningKey === sourceKey} title="Run or reset preview"><RefreshCw size={14}/> {running ? "Running…" : "Run"}</button>
         </div>
       </div>
-      <div className="flex justify-center bg-[radial-gradient(circle_at_50%_0%,#20232b,transparent_70%)] p-3 sm:p-4">
-        <div className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#101217]" style={{maxWidth: mobile ? 390 : "100%"}}>
+      <div className="flex justify-center bg-white/[0.015] p-3 sm:p-4">
+        <div className="w-full overflow-hidden rounded-xl border border-white/10 bg-[#101010]" style={{maxWidth: mobile ? 390 : "100%"}}>
           {runtimeState?.error ? <p role="alert" className="p-5 text-sm text-rose-200">{runtimeState.error}</p> : runtimeState?.document ?
             <iframe key={runtimeState.key} title="Code lab preview" srcDoc={runtimeState.document} sandbox="allow-scripts" referrerPolicy="no-referrer"
-              className="block w-full border-0" style={{height, background: light ? "#f8fafc" : "#101217"}} /> :
+              className="block w-full border-0" style={{height, background: light ? "#f8f8f8" : "#101010"}} /> :
             <div className="grid place-items-center text-sm text-white/55" style={{height}}>{running ? "Preparing the isolated preview…" : "Run the example to see the output."}</div>}
         </div>
       </div>
       <div className="flex items-center gap-3 border-t border-white/8 px-4 py-2.5">
-        <label className="text-xs text-white/60 flex items-center gap-2">Height <input aria-label="Preview height" type="range" min={160} max={700} step={20} value={height} onChange={event => setHeight(Number(event.target.value))} className="w-20 accent-sky-300 sm:w-28"/><span className="font-mono text-[11px]">{height}px</span></label>
+        <label className="text-xs text-white/60 flex items-center gap-2">Height <input aria-label="Preview height" type="range" min={160} max={700} step={20} value={height} onChange={event => setHeight(Number(event.target.value))} className="w-20 accent-white sm:w-28"/><span className="font-mono text-[11px]">{height}px</span></label>
         <span className="ml-auto text-[10px] tracking-wide text-white/50">Isolated browser</span>
       </div>
     </div>
   ) : null;
 
   return (
-    <div ref={panelRef} data-tts-skip className="min-w-0 overflow-hidden rounded-2xl border border-white/12 bg-[#141519] shadow-[0_14px_60px_rgba(0,0,0,.25)] fullscreen:overflow-auto fullscreen:rounded-none">
+    <div ref={panelRef} data-tts-skip data-code-lab-shell className={cn("min-w-0 overflow-hidden border backdrop-blur-[16px] fullscreen:overflow-auto fullscreen:rounded-none fullscreen:bg-[#101010]", editable ? "rounded-[2rem] border-white/[0.08] bg-[#151515]/80 shadow-[0_8px_28px_rgba(0,0,0,0.35)]" : "rounded-[1.4rem] border-white/10 bg-white/[0.03]")}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[.05] text-white/80"><Code size={18}/></div>
-          <div><div className="text-sm font-medium text-white">Code lab</div><p className="mt-0.5 text-xs text-white/55">{workspace.files.length} {workspace.files.length === 1 ? "file" : "files"} · {languageLabel(entry.language)} · {mode ? "Preview available" : "Code only"}</p></div>
+          {dragHandle}
+          <div className="grid size-9 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.04] text-white/70"><Code size={17}/></div>
+          <div><div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/85">Code lab</div><p className="mt-0.5 text-xs text-white/55">{workspace.files.length} {workspace.files.length === 1 ? "file" : "files"} · {languageLabel(entry.language)} · {mode ? "Preview available" : "Code only"}</p></div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {visible ? <div role="group" aria-label="Code lab layout" className="flex flex-wrap gap-1">
-            <button type="button" className={cn(control, layout === "stack" && "bg-white/12 text-white")} aria-pressed={layout === "stack"} onClick={() => setLayout("stack")}><PanelTop size={14}/> Both</button>
-            <button type="button" className={cn(control, layout === "split" && "bg-white/12 text-white")} aria-pressed={layout === "split"} onClick={() => setLayout("split")}><Columns2 size={14}/> Split</button>
-            <button type="button" className={cn(control, layout === "code" && "bg-white/12 text-white")} aria-pressed={layout === "code"} onClick={() => setLayout("code")}>Code</button>
-            <button type="button" className={cn(control, layout === "preview" && "bg-white/12 text-white")} aria-pressed={layout === "preview"} onClick={() => setLayout("preview")}>Preview</button>
+            <button type="button" className={cn(control, layout === "stack" && activeControl)} aria-pressed={layout === "stack"} onClick={() => setLayout("stack")}><PanelTop size={14}/> Both</button>
+            <button type="button" className={cn(control, layout === "split" && activeControl)} aria-pressed={layout === "split"} onClick={() => setLayout("split")}><Columns2 size={14}/> Split</button>
+            <button type="button" className={cn(control, layout === "code" && activeControl)} aria-pressed={layout === "code"} onClick={() => setLayout("code")}>Code</button>
+            <button type="button" className={cn(control, layout === "preview" && activeControl)} aria-pressed={layout === "preview"} onClick={() => setLayout("preview")}>Preview</button>
           </div> : null}
           <button type="button" className={control} onClick={fullscreen} aria-label={expanded ? "Exit fullscreen" : "Fullscreen"}>{expanded ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}</button>
+          {editable && (onDuplicate || onDelete) ? <div className="flex items-center gap-0.5 rounded-full bg-white/[0.04] p-1 border border-white/[0.06]">
+            {onDuplicate ? <button type="button" title="Duplicate block" aria-label="Duplicate block" onClick={onDuplicate} className="inline-flex size-7 items-center justify-center rounded-full text-white/60 hover:bg-white/[0.08] hover:text-white"><Copy size={14}/></button> : null}
+            {onDuplicate && onDelete ? <div className="mx-0.5 h-3.5 w-px bg-white/10"/> : null}
+            {onDelete ? <button type="button" title="Delete block" aria-label="Delete block" onClick={onDelete} className="inline-flex size-7 items-center justify-center rounded-full text-white/50 hover:bg-rose-500/20 hover:text-rose-200"><Trash2 size={14}/></button> : null}
+          </div> : null}
         </div>
       </header>
 
       {editable ? <div className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
-        <label className="flex flex-wrap items-center gap-2 text-xs text-white/60">Language <select aria-label="File language" className={inputStyle} value={normalizeCodeLanguage(file.language)} onChange={event => changeFile({ language: event.target.value })}>
-          {CODE_LANGUAGES.map(([value,label]) => <option key={value} value={value}>{label}{previewMode(value) ? " · Preview" : ""}</option>)}
-        </select></label>
-        <button type="button" className={cn(control, workspace.showPreview && "bg-sky-300/12 text-sky-100")} disabled={!mode && !workspace.showPreview} aria-pressed={workspace.showPreview}
-          onClick={() => update({ ...workspace, showPreview: !workspace.showPreview })}><Play size={14}/>{workspace.showPreview ? "Preview enabled" : "Enable preview"}</button>
-        <button type="button" className={control} aria-expanded={manage} onClick={() => {setManage(current => !current); setFileName(""); setError("");}}><FolderOpen size={14}/> Manage files</button>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-white/60"><span>Language</span>
+          <DropdownSelect ariaLabel="File language" className="w-52 max-w-full" buttonClassName={dropdownButton} value={normalizeCodeLanguage(file.language)} options={languageOptions}
+            onChange={language => changeFile({ language })} searchable searchPlaceholder="Search languages…" emptyLabel="No matching languages."/>
+        </div>
+        <button type="button" className={cn(control, workspace.showPreview && activeControl)} disabled={!mode && !workspace.showPreview} aria-pressed={workspace.showPreview}
+          onClick={() => update({ ...workspace, showPreview: !workspace.showPreview })}><Play size={14}/>{workspace.showPreview ? "Preview: On" : "Preview: Off"}</button>
+        <button type="button" className={cn(control, autoFormat && activeControl)} aria-pressed={autoFormat}
+          onClick={() => onChange?.({ ...data, autoFormat: !autoFormat })}><WandSparkles size={14}/> Auto-format: {autoFormat ? "On" : "Off"}</button>
+        <button type="button" className={cn(control, manage && activeControl)} aria-expanded={manage} onClick={() => {setManage(current => !current); setFileName(""); setError("");}}><FolderOpen size={14}/> Manage files</button>
         {!mode ? <p className="basis-full text-xs text-white/55">{languageLabel(entry.language)} is displayed as highlighted code; it needs an external runtime to execute.</p> : null}
       </div> : null}
 
       <div className="border-b border-white/10 bg-black/15">
         <div role="group" aria-label="Virtual files" className="flex gap-1 overflow-x-auto p-2">
-          <button type="button" aria-expanded={explore} className={cn(control, "shrink-0", explore && "bg-white/10 text-white")} onClick={() => setExplore(current => !current)}><FolderOpen size={14}/> Explorer</button>
+          <button type="button" aria-expanded={explore} className={cn(control, "shrink-0", explore && activeControl)} onClick={() => setExplore(current => !current)}><FolderOpen size={14}/> Explorer</button>
           {workspace.files.map(item => <button type="button" key={item.path} aria-pressed={item.path === file.path}
-            onClick={() => {setActivePath(item.path); setError(""); setCopied(false);}}
-            className={cn("flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 font-mono text-xs transition focus-visible:outline-2 focus-visible:outline-white/80", item.path === file.path ? "border-sky-300/35 bg-sky-300/10 text-sky-100" : "border-white/8 text-white/55 hover:text-white")}>
+            onClick={() => selectFile(item.path)}
+            className={cn("flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 font-mono text-xs transition focus-visible:outline-2 focus-visible:outline-white/80", item.path === file.path ? "border-white/22 bg-white/10 text-white" : "border-white/8 text-white/55 hover:text-white")}>
             <FileCode size={13}/>{item.path}{item.path === workspace.entry ? <span title="Entry file" aria-label="Entry file" className="size-1.5 rounded-full bg-emerald-400"/> : null}
           </button>)}
         </div>
@@ -304,8 +381,8 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
             <div key={folder} className="mb-1">
               <p className="mb-1 flex items-center gap-2 px-2 py-1 font-mono text-[11px] text-white/50"><FolderOpen size={13}/>{folder || "Workspace"}</p>
               {workspace.files.filter(item => item.path.split("/").slice(0, -1).join("/") === folder).map(item => (
-                <button type="button" key={item.path} aria-label={"Open file " + item.path} aria-pressed={item.path === file.path} onClick={() => {setActivePath(item.path);setCopied(false);}}
-                  className={cn("flex w-full items-center gap-2 rounded px-3 py-1.5 text-left font-mono text-xs", item.path === file.path ? "bg-sky-300/10 text-sky-100" : "text-white/60 hover:bg-white/5")}>
+                <button type="button" key={item.path} aria-label={"Open file " + item.path} aria-pressed={item.path === file.path} onClick={() => selectFile(item.path)}
+                  className={cn("flex w-full items-center gap-2 rounded px-3 py-1.5 text-left font-mono text-xs", item.path === file.path ? "bg-white/10 text-white" : "text-white/60 hover:bg-white/5")}>
                   <FileCode size={13}/><span className="break-all">{item.path.split("/").at(-1)}</span>{item.path === workspace.entry ? <span className="ml-auto text-[10px] text-emerald-300">entry</span> : null}
                 </button>
               ))}
@@ -320,8 +397,11 @@ export function CodeLab({ data, onChange }: { data: Record<string, unknown>; onC
             <button type="button" className={control} onClick={renameFile}>Rename selected</button>
             <button type="button" className={control} disabled={workspace.files.length < 2} onClick={deleteFile}><Trash2 size={14}/> Remove selected</button>
           </div>
-          <label className="flex items-center gap-2 text-xs text-white/60">Entry file <select aria-label="Entry file" className={inputStyle} value={workspace.entry} onChange={event => update({ ...workspace, entry: event.target.value })}>
-            {workspace.files.map(item => <option value={item.path} key={item.path}>{item.path}</option>)}</select></label>
+          <div className="flex items-center gap-2 text-xs text-white/60"><span>Entry file</span>
+            <DropdownSelect ariaLabel="Entry file" className="w-52 max-w-full" buttonClassName={dropdownButton} value={workspace.entry}
+              options={workspace.files.map(item => ({ value: item.path, label: item.path }))}
+              onChange={entry => update({ ...workspace, entry })} searchable={workspace.files.length > 6} searchPlaceholder="Search files…" emptyLabel="No matching files."/>
+          </div>
         </div> : null}
       </div>
       {error ? <p role="alert" className="border-b border-white/10 bg-rose-400/8 px-4 py-2 text-xs text-rose-200">{error}</p> : null}

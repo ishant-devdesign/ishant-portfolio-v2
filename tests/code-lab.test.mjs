@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { readFile } from "node:fs/promises";
 import { chromium } from "playwright-core";
+import { formatCode, codeFormatParser } from "../src/lib/code-format.ts";
 import { readCodeWorkspace, serializeCodeWorkspace, validFilePath, previewMode, codeLabDocument, PREVIEW_CSP } from "../src/lib/code-lab.ts";
 
 test("legacy single files hydrate without losing source or preview preference", () => {
@@ -32,6 +33,16 @@ test("unsupported languages are code-only and preview document contains isolatio
   assert.ok(doc.includes(PREVIEW_CSP));
   assert.ok(doc.includes("\\u003cscript\\u003e"));
   assert.ok(!doc.includes("<script>alert(1)"));
+});
+
+test("Prettier formats supported syntax and preserves unsupported source", async () => {
+  assert.equal(await formatCode("let n=1", "javascript"), "let n = 1;\n");
+  assert.equal(await formatCode("const n:number=1", "typescript"), "const n: number = 1;\n");
+  assert.match(await formatCode('{"a":1}', "json"), /"a": 1/);
+  assert.match(await formatCode("p{color:red}", "css"), /color: red;/);
+  assert.equal(await formatCode("print(  1)", "python"), "print(  1)");
+  assert.equal(codeFormatParser("sql"), null);
+  await assert.rejects(formatCode("const =;", "javascript"));
 });
 
 let browser;

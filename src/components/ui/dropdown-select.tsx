@@ -25,6 +25,9 @@ type DropdownSelectProps = {
   previewLoadingValue?: string | null;
   previewDisabled?: boolean;
   onOpenChange?: (open: boolean) => void;
+  ariaLabel?: string;
+  buttonClassName?: string;
+  emptyLabel?: string;
 };
 
 function PreviewWaveform({ active }: { active: boolean }) {
@@ -119,6 +122,9 @@ export function DropdownSelect({
   previewLoadingValue,
   previewDisabled = false,
   onOpenChange,
+  ariaLabel,
+  buttonClassName,
+  emptyLabel = "No voices found.",
 }: DropdownSelectProps) {
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -417,7 +423,10 @@ export function DropdownSelect({
             setOpen(true);
           }
         }}
-        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-sm text-white"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        className={cn("flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-sm text-white", buttonClassName)}
       >
         <span className={!value && placeholder ? "text-white/42" : "truncate"}>
           {current?.label ?? placeholder ?? value}
@@ -479,6 +488,8 @@ export function DropdownSelect({
                   ) : null}
 
                   <div
+                    role={onPreview ? undefined : "listbox"}
+                    aria-label={ariaLabel}
                     className="overflow-y-auto p-2"
                     style={{
                       maxHeight: menuPlacement.maxHeight
@@ -488,7 +499,7 @@ export function DropdownSelect({
                   >
                     {filteredOptions.length === 0 ? (
                       <div className="rounded-[1rem] border border-white/8 bg-white/[0.02] px-3 py-3 text-sm text-white/44">
-                        No voices found.
+                        {emptyLabel}
                       </div>
                     ) : (
                       filteredOptions.map((option, index) => {
@@ -502,6 +513,16 @@ export function DropdownSelect({
                         return (
                           <button
                             key={option.value}
+                            type="button"
+                            role={onPreview ? undefined : "option"}
+                            aria-selected={onPreview ? undefined : selected}
+                            onClick={() => {
+                              if (onPreview) return;
+                              onChange(option.value);
+                              setOpen(false);
+                              setQuery("");
+                              buttonRef.current?.focus();
+                            }}
                             onMouseEnter={() => setHighlightedIndex(index)}
                             className={cn(
                               "flex w-full items-center gap-2 rounded-[1rem] border px-2 py-2 text-left transition-colors",
@@ -512,6 +533,7 @@ export function DropdownSelect({
                           >
                             <div
                               onClick={() => {
+                                if (!onPreview) return;
                                 onChange(option.value);
                                 setOpen(false);
                                 setQuery("");
@@ -590,7 +612,7 @@ export function DropdownSelect({
                 </motion.div>
               ) : null}
             </AnimatePresence>,
-            document.body,
+            document.fullscreenElement ?? document.body,
           )
         : null}
     </div>

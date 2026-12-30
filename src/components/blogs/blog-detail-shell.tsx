@@ -60,23 +60,24 @@ export function BlogDetailShell({
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const confirm = useConfirm();
+  const hasCover = Boolean(blog.heroImage.trim());
 
   const sections: HomeSectionItem[] = useMemo(() => {
     const contentSections = blog.contentBlocks
       .filter((block) => block.type === "heading" && block.data?.level === 2)
       .map((block, index) => ({
         id: toSectionId(String(block.data?.text ?? `section-${index + 1}`)),
-        index: String(index + 2).padStart(2, "0"),
+        index: String(index + (hasCover ? 2 : 1)).padStart(2, "0"),
         label: String(block.data?.text ?? `Section ${index + 1}`),
         title: String(block.data?.text ?? `Section ${index + 1}`),
       }));
 
     return [
       { id: "intro", index: "00", label: "Blog", title: "Overview" },
-      { id: "cover", index: "01", label: "Cover", title: "Cover media" },
+      ...(hasCover ? [{ id: "cover", index: "01", label: "Cover", title: "Cover media" }] : []),
       ...contentSections,
     ];
-  }, [blog.contentBlocks]);
+  }, [blog.contentBlocks, hasCover]);
 
   async function deleteBlog() {
     if (isNew) return;
@@ -340,7 +341,7 @@ export function BlogDetailShell({
           </div>
         </section>
 
-        <section id="cover" className="scroll-mt-28 py-12 sm:py-16">
+        {hasCover ? <section id="cover" className="scroll-mt-28 py-12 sm:py-16">
           <RevealInView>
             <HeroMediaPreview
               image={blog.heroImage}
@@ -348,9 +349,9 @@ export function BlogDetailShell({
               subtitle="Cover image"
             />
           </RevealInView>
-        </section>
+        </section> : null}
 
-        <section className="border-t border-white/8 py-12 sm:py-16">
+        <section className={hasCover ? "border-t border-white/8 py-12 sm:py-16" : "py-12 sm:py-16"}>
           {isEditing ? (
             <BlockEditor
               blocks={blog.contentBlocks}

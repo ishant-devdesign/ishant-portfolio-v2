@@ -19,3 +19,7 @@ Install a Playwright Chromium browser with `npx playwright-core install chromium
 
 - `npm run test:code-lab` — workspace migration, validation, browser runtime, imports, data rendering and isolation.
 - `npm run test:code-lab-ui` — production build and actual shared Code Lab UI, file operations, mode switching and responsive controls.
+
+## Formatting
+
+Prettier is loaded on demand for supported JavaScript/TypeScript, JSX/TSX, HTML, CSS/SCSS, JSON, Markdown and YAML files. The public code panel displays and copies the formatted result without changing saved source. Unsupported or invalid syntax retains the saved text. Admin has an explicit Format action and a per-block Auto-format switch (off by default) that formats on editor blur/file switch. Formatting checks that the source has not changed before applying an asynchronous result.
