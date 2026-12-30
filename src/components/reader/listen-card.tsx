@@ -12,11 +12,14 @@ const MENU_EVENT="portfolio-listen-menu:open";
 
 /** An ordinary link remains the card's primary action. Listen is a small
  * independent, always-visible button at the lower-right edge. */
-export function ListenCard({href,title,children,featured=false}:{href:string;title:string;children:ReactNode;featured?:boolean}){
+type ListenPlacement="default"|"featured"|"grid"|"next";
+
+export function ListenCard({href,title,children,placement="default"}:{href:string;title:string;children:ReactNode;placement?:ListenPlacement}){
   const site=useListenMenu();
   const id=useId();
   const [open,setOpen]=useState(false);
   const [voice,setVoice]=useState(AUTO_VOICE_KEY);
+  const wrapperRef=useRef<HTMLDivElement|null>(null);
   const buttonRef=useRef<HTMLButtonElement|null>(null);
   const menuRef=useRef<HTMLDivElement|null>(null);
   const dropdownOpen=useRef(false);
@@ -71,13 +74,36 @@ export function ListenCard({href,title,children,featured=false}:{href:string;tit
     window.addEventListener("scroll",place,true);
     return()=>{window.removeEventListener("resize",place);window.removeEventListener("scroll",place,true);};
   },[open]);
+  // The Next card's text column moves above its image on mobile. Anchor
+  // the independent button to the CTA row's fixed-size slot at either layout.
+  useLayoutEffect(()=>{
+    if(placement!=="next")return;
+    const wrapper=wrapperRef.current,button=buttonRef.current;
+    const slot=wrapper?.querySelector<HTMLElement>("[data-next-listen-slot]");
+    if(!wrapper||!button||!slot)return;
+    let active=true;
+    const place=()=>{
+      if(!active)return;
+      const outer=wrapper.getBoundingClientRect(),anchor=slot.getBoundingClientRect();
+      button.style.left=`${anchor.left-outer.left}px`;
+      button.style.top=`${anchor.top-outer.top}px`;
+      button.style.visibility="visible";
+    };
+    place();
+    const observer=new ResizeObserver(place);
+    observer.observe(wrapper);observer.observe(slot.parentElement??slot);
+    window.addEventListener("resize",place);
+    void document.fonts?.ready.then(place);
+    return()=>{active=false;observer.disconnect();window.removeEventListener("resize",place);};
+  },[placement]);
   if(!site)return <>{children}</>;
   const current=site.source?.href===href&&(site.sessionActive||site.loading);
-  return <div className={`relative h-full min-w-0 ${featured?"":"[&>a]:pb-14"}`}>
+  return <div ref={wrapperRef} className={`relative h-full min-w-0 ${placement==="default"?"[&>a]:pb-14":""}`}>
       {children}
       <button ref={buttonRef} type="button" aria-label={`Listen to ${title}`} aria-expanded={open} aria-controls={id} title={current?(site.playing?"Playing":"Resume audio"):"Listen"}
         data-listen-card-trigger data-cursor="Listen"
-        className={`absolute z-10 flex size-10 items-center justify-center rounded-full border border-white/12 bg-black/65 text-white/85 shadow-lg backdrop-blur-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${featured?"bottom-4 right-4 sm:bottom-5 sm:right-5 lg:bottom-7 lg:right-6":"bottom-3 right-3 sm:bottom-4 sm:right-4"} ${current?"border-amber-200/30 text-amber-100":""}`}
+        className={`absolute z-10 flex size-10 items-center justify-center rounded-full border border-white/12 bg-black/65 text-white/85 shadow-lg backdrop-blur-lg transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white ${placement==="next"?"":"bottom-3 right-3 sm:bottom-4 sm:right-4"} ${current?"border-amber-200/30 text-amber-100":""}`}
+        style={placement==="next"?{visibility:"hidden"}:undefined}
         onClick={event=>{if(open)close();else{openWithKeyboard.current=event.detail===0;window.dispatchEvent(new CustomEvent(MENU_EVENT,{detail:id}));setOpen(true);}}}
         ><Headphones size={17}/></button>
       {open&&typeof document!=="undefined"&&createPortal(

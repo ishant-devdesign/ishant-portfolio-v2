@@ -109,17 +109,20 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
             <p className={cn("mt-3 break-words text-sm leading-6 text-white/56", featured && "sm:text-lg sm:leading-8")}>{summary}</p>
           </div>
           {featured ? (
-            <div data-featured-card-footer className="mt-auto flex min-w-0 items-end gap-3">
+            <div data-featured-card-footer className={cn("mt-auto flex min-w-0 items-end gap-3",entry.status==="published"&&"-mr-1 -mb-1 lg:-mr-2 lg:-mb-3")}>
               <div data-featured-card-metadata className="min-w-0 flex-1">{supportingMeta}{tags}</div>
               {entry.status==="published" ? <span data-featured-listen-slot aria-hidden="true" className="size-10 shrink-0" /> : null}
             </div>
           ) : null}
         </div>
       </div>
-      {!featured && (supportingMeta || tags) ? (
-        <div className="mt-3 px-1 pb-1">{supportingMeta}{tags}</div>
+      {!featured && (supportingMeta || tags || entry.status==="published") ? (
+        <div data-grid-card-footer className="mt-3 flex min-w-0 items-end gap-3 pl-1">
+          <div data-grid-card-metadata className="min-w-0 flex-1">{supportingMeta}{tags}</div>
+          {entry.status==="published" ? <span data-grid-listen-slot aria-hidden="true" className="size-10 shrink-0" /> : null}
+        </div>
       ) : null}
     </Link>
   );
-  return entry.status==="published" ? <ListenCard href={href} title={entry.title} featured={featured}>{card}</ListenCard> : card;
+  return entry.status==="published" ? <ListenCard href={href} title={entry.title} placement={featured?"featured":"grid"}>{card}</ListenCard> : card;
 }

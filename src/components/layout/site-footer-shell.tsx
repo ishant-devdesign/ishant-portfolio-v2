@@ -321,7 +321,7 @@ hover:text-white/74
               )}
             </div>
 
-            <div className="sm:col-span-2 flex flex-wrap gap-3 pt-2">
+            <div data-footer-actions className="sm:col-span-2 flex flex-wrap gap-3 pt-2">
               <a
                 href={draft.resumeUrl}
                 target="_blank"
@@ -340,6 +340,7 @@ hover:text-white/74
               >
                 Admin
               </Link>
+              <Suspense fallback={null}><CookieSettingsTrigger /></Suspense>
             </div>
           </div>
         </div>
@@ -348,7 +349,6 @@ hover:text-white/74
           <p>
             © {new Date().getFullYear()} {siteSettings.siteName}
           </p>
-          <Suspense fallback={null}><CookieSettingsTrigger /></Suspense>
           <p>
             {siteSettings.location} · {siteSettings.availability}
           </p>
