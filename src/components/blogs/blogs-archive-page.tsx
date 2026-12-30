@@ -8,18 +8,16 @@ import { buttonClasses } from "@/components/ui/button";
 import type { Blog } from "@/lib/site-config";
 import { MockMedia } from "@/components/ui/mock-media";
 import { cn } from "@/lib/utils";
-import { ChevronLeft } from "lucide-react";
+import { ChevronDown, ChevronLeft, Search } from "lucide-react";
+import { collectBlogFilters, matchesBlogFilter, resolveBlogFilter, searchBlogTags, type BlogFilter } from "@/lib/blog-filters";
 import { RssSubscribeButton } from "@/components/content/rss-subscribe-button";
 
 export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
-  const [activeTag, setActiveTag] = useState("all");
+  const [selection, setSelection] = useState<BlogFilter>({ kind: "all" });
+  const [tagsExpanded, setTagsExpanded] = useState(false);
+  const [tagQuery, setTagQuery] = useState("");
   const { isAllowedAdmin, viewMode } = useAdminSession();
   const showAdminCreate = isAllowedAdmin && viewMode === "admin";
-
-  const tags = useMemo(
-    () => ["all", ...new Set(blogs.flatMap((blog) => blog.tags))],
-    [blogs],
-  );
 
   const visibleBlogs = useMemo(
     () =>
@@ -29,10 +27,22 @@ export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
     [blogs, showAdminCreate],
   );
 
-  const filtered = useMemo(() => {
-    if (activeTag === "all") return visibleBlogs;
-    return visibleBlogs.filter((blog) => blog.tags.includes(activeTag));
-  }, [activeTag, visibleBlogs]);
+  // Derive available filters only from posts visible in the current mode.
+  const available = useMemo(() => collectBlogFilters(visibleBlogs), [visibleBlogs]);
+  const activeFilter = resolveBlogFilter(selection, available);
+  const filtered = visibleBlogs.filter((blog) => matchesBlogFilter(blog, activeFilter));
+  const matchingTags = searchBlogTags(available.tags, tagQuery);
+
+  const chooseFilter = (filter: BlogFilter) => {
+    setSelection(filter);
+    setTagsExpanded(false);
+    setTagQuery("");
+  };
+
+  const filterClasses = (active: boolean) => cn(
+    buttonClasses({ tone: active ? "inverted" : "muted", size: "xs" }),
+    "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/75",
+  );
 
   // Latest post is the first (most recently published) blog
   const latestBlog = filtered[0];
@@ -70,25 +80,68 @@ export function BlogsArchivePage({ blogs }: { blogs: Blog[] }) {
           </p>
         </RevealInView>
 
-        <RevealInView delay={0.08} className="mt-8 flex flex-wrap gap-2">
-          {tags.map((tag) => {
-            const isActive = activeTag === tag;
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setActiveTag(tag)}
-                className={cn(
-                  buttonClasses({
-                    tone: isActive ? "inverted" : "muted",
-                    size: "xs",
-                  }),
-                )}
-              >
-                {tag}
+        <RevealInView delay={0.08} className="mt-8">
+          <div aria-label="Filter blogs by topic" role="group" className="flex flex-wrap items-center gap-2">
+            <button type="button" aria-pressed={activeFilter.kind === "all"}
+              onClick={() => chooseFilter({ kind: "all" })}
+              className={filterClasses(activeFilter.kind === "all")}>
+              All
+            </button>
+            {available.topics.map((topic) => {
+              const isActive = activeFilter.kind === "topic" && activeFilter.value === topic.id;
+              return (
+                <button key={topic.id} type="button" aria-pressed={isActive}
+                  className={filterClasses(isActive)}
+                  onClick={() => chooseFilter({ kind: "topic", value: topic.id })}>
+                  {topic.label}
+                  <span className="opacity-60 text-[0.68rem] tracking-normal">{topic.count}</span>
+                </button>
+              );
+            })}
+            {activeFilter.kind === "tag" ? (
+              <button type="button" aria-pressed="true" className={filterClasses(true)}
+                onClick={() => chooseFilter({ kind: "all" })}
+                title="Clear selected tag">
+                {activeFilter.value.replace(/-/g, " ")} <span aria-hidden="true">×</span>
               </button>
-            );
-          })}
+            ) : null}
+            {available.tags.length > 0 ? (
+              <button type="button" aria-expanded={tagsExpanded} aria-controls="blog-tag-picker"
+                onClick={() => { setTagsExpanded((expanded) => !expanded); setTagQuery(""); }}
+                className={filterClasses(false)}>
+                All tags <span className="opacity-60 text-[0.68rem] tracking-normal">{available.tags.length}</span>
+                <ChevronDown size={14} aria-hidden="true" className={cn("transition-transform", tagsExpanded && "rotate-180")} />
+              </button>
+            ) : null}
+          </div>
+          {available.tags.length > 0 ? (
+            <div id="blog-tag-picker" hidden={!tagsExpanded}
+              className="mt-3 max-w-3xl rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+              <label htmlFor="blog-tag-search" className="sr-only">Search article tags</label>
+              <div className="flex items-center gap-3 rounded-full border border-white/12 px-4 focus-within:border-white/55">
+                <Search size={16} aria-hidden="true" className="text-white/55" />
+                <input id="blog-tag-search" type="search" value={tagQuery}
+                  onChange={(event) => setTagQuery(event.target.value)}
+                  placeholder="Search article tags…"
+                  className="min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-white/45" />
+              </div>
+              <div className="mt-4 flex max-h-64 flex-wrap content-start gap-2 overflow-y-auto p-1">
+                {matchingTags.map(({ tag, count }) => {
+                  const isActive = activeFilter.kind === "tag" && activeFilter.value === tag;
+                  return (
+                    <button key={tag} type="button" aria-pressed={isActive}
+                      className={filterClasses(isActive)}
+                      onClick={() => chooseFilter({ kind: "tag", value: tag })}>
+                      {tag.replace(/-/g, " ")}
+                      <span className="opacity-60 text-[0.68rem] tracking-normal">{count}</span>
+                    </button>
+                  );
+                })}
+                {matchingTags.length === 0 ? <p className="px-2 py-2 text-sm text-white/58">No matching tags.</p> : null}
+              </div>
+            </div>
+          ) : null}
+          <p aria-live="polite" className="mt-3 text-xs text-white/50">{filtered.length} {filtered.length === 1 ? "post" : "posts"}</p>
         </RevealInView>
       </section>
 
