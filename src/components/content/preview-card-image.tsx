@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 
 const imageClass =
-  "h-full w-full object-cover saturate-[0.72] brightness-[0.88] transition-[filter,transform] duration-500 ease-out group-hover/preview-card:saturate-100 group-hover/preview-card:brightness-100 group-focus-visible/preview-card:saturate-100 group-focus-visible/preview-card:brightness-100 motion-safe:group-hover/preview-card:scale-[1.025] motion-reduce:transition-none";
+  "h-full w-full object-cover scale-100 saturate-[0.72] brightness-[0.88] transition-[filter,scale,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/preview-card:saturate-100 group-hover/preview-card:brightness-100 group-focus-visible/preview-card:saturate-100 group-focus-visible/preview-card:brightness-100 motion-safe:group-hover/preview-card:scale-[1.025] motion-reduce:transition-none";
 
 function canOptimize(src: string) {
   if (src.startsWith("/") && !src.startsWith("//")) return true;

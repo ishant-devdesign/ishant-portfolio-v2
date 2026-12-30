@@ -115,22 +115,67 @@ test("preview cards retain color, metadata, keyboard/touch accessibility and res
           assert.match(await img.evaluate(el=>getComputedStyle(el).filter),/saturate\(0.72\)/);
           assert.ok(await card.locator("h3").textContent(),"Title kept");
           const meta=await card.locator("[data-preview-meta]").boundingBox();
-          assert.ok(meta.y < imageBox.y,"Date/year starts at the top of the card");
-          assert.ok(meta.x <= imageBox.x+5,"Date/year remains on the left");
+          const copy=await card.locator("[data-preview-copy]").boundingBox();
+          const title=await card.locator("h3").boundingBox();
           if(await card.getAttribute("data-editorial-preview")==="grid") {
+            assert.ok(meta.y < imageBox.y,"Mini date/year starts above image");
+            assert.ok(meta.x <= imageBox.x+5,"Mini date/year remains on the left");
             const body=await card.locator("[data-preview-body]").boundingBox();
-            const copy=await card.locator("[data-preview-copy]").boundingBox();
             assert.ok(copy.y >= imageBox.y+imageBox.height,"Mini-cards keep title and description below the cover");
             assert.ok(imageBox.width >= body.width*0.95,"Mini-card cover uses the available content width");
+          } else {
+            assert.ok(Math.abs(meta.x-title.x)<=1,"Featured date is aligned with the title's left edge");
+            assert.ok(meta.y+meta.height<=title.y,"Featured date sits above its title");
+            assert.ok(Math.abs(imageBox.y-cardBox.y-(width>=640?17:13))<=2,"Featured image reaches the top inner padding");
+            if(width>=1024) assert.ok(meta.x>=imageBox.x+imageBox.width,"Desktop featured date is in the right text column");
+            else assert.ok(meta.y>=imageBox.y+imageBox.height,"Mobile covered featured date follows image");
           }
           if(width===1440) {
+            const scale=()=>img.evaluate(el=>Number.parseFloat(getComputedStyle(el).scale)||1);
+            assert.ok(Math.abs(await scale()-1)<0.001,"Cover starts unzoomed");
+            assert.match(await img.evaluate(el=>getComputedStyle(el).transitionProperty),/scale/,"Tailwind's independent scale property is animated");
+            // Sample the actual browser CSS transition using Web Animations.
+            // This avoids missed animation frames on a busy CI renderer.
+            const armTrace=()=>img.evaluate(el=>{
+              window.__coverZoomTrace=null;
+              const run=event=>{
+                if(event.propertyName!=="scale")return;
+                el.removeEventListener("transitionrun",run);
+                const anim=el.getAnimations().find(a=>a.transitionProperty==="scale");
+                if(!anim){window.__coverZoomTrace={error:"No CSS scale transition"};return}
+                anim.pause();
+                const duration=Number(anim.effect.getTiming().duration);
+                const at=time=>{
+                  anim.currentTime=time;
+                  return Number.parseFloat(getComputedStyle(el).scale)||1;
+                };
+                window.__coverZoomTrace={duration,start:at(0),middle:at(duration*0.25),end:at(duration)};
+                anim.finish();
+              };
+              el.addEventListener("transitionrun",run);
+            });
+            const trace=async()=>{
+              await page.waitForFunction(()=>window.__coverZoomTrace!==null);
+              return page.evaluate(()=>window.__coverZoomTrace);
+            };
+            await armTrace();
             await card.hover();
+            const entering=await trace();
+            assert.ok(entering.duration>=400&&entering.middle>1&&entering.middle<1.025,"Hover begins and passes through intermediate scale: "+JSON.stringify(entering));
+            assert.ok(Math.abs(entering.start-1)<0.001&&Math.abs(entering.end-1.025)<0.001,"Hover finishes at gentle scale");
             await page.waitForFunction(sel=>getComputedStyle(document.querySelector(sel)).filter.includes("saturate(1)"),selectors[i]+" [data-preview-card-image] img");
+            await armTrace();
             await page.mouse.move(0,0);
+            const leaving=await trace();
+            assert.ok(leaving.duration>=400&&leaving.middle>1&&leaving.middle<1.025,"Hover exit interpolates back: "+JSON.stringify(leaving));
+            assert.ok(Math.abs(leaving.start-1.025)<0.001&&Math.abs(leaving.end-1)<0.001,"Hover exit restores scale");
             await page.waitForFunction(sel=>getComputedStyle(document.querySelector(sel)).filter.includes("saturate(0.72)"),selectors[i]+" [data-preview-card-image] img");
           }
           if(width===768) {
             assert.ok(await img.evaluate(el=>parseFloat(getComputedStyle(el).transitionDuration)<=0.01),"Reduced motion removes the color transition");
+            await card.hover();
+            assert.ok(await img.evaluate(el=>Math.abs((parseFloat(getComputedStyle(el).scale)||1)-1)<0.001),"Reduced motion disables zoom");
+            await page.mouse.move(0,0);
             await page.keyboard.press("Tab");
             await card.focus();
             assert.equal(await card.evaluate(el=>el.matches(":focus-visible")),true);

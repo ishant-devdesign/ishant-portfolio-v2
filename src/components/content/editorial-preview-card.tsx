@@ -39,6 +39,22 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
     </div>
   ) : null;
 
+  const meta = (
+    <div
+      data-preview-meta=""
+      className={cn(
+        "mb-3 flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 text-xs leading-5 text-white/50",
+        !featured && "px-1",
+      )}
+    >
+      <div className="flex min-w-0 flex-wrap items-start gap-x-2">
+        {indexLabel ? <span className="uppercase tracking-[0.22em] text-white/36">{indexLabel}</span> : null}
+        {date ? <span>{date}</span> : null}
+      </div>
+      {trailingMeta ? <span>{trailingMeta}</span> : null}
+    </div>
+  );
+
   return (
     <Link
       href={`/${kind === "blog" ? "blogs" : "projects"}/${entry.slug}`}
@@ -60,13 +76,7 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
         featured && "rounded-[2rem]",
       )}
     >
-      <div data-preview-meta="" className="mb-3 flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1 px-1 text-xs leading-5 text-white/50">
-        <div className="flex min-w-0 flex-wrap items-start gap-x-2">
-          {indexLabel ? <span className="uppercase tracking-[0.22em] text-white/36">{indexLabel}</span> : null}
-          {date ? <span>{date}</span> : null}
-        </div>
-        {trailingMeta ? <span>{trailingMeta}</span> : null}
-      </div>
+      {!featured ? meta : null}
       <div data-preview-body="" className={cn(
         "flex min-w-0 flex-1 flex-col gap-4",
         featured && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-start lg:gap-6",
@@ -78,8 +88,9 @@ export function EditorialPreviewCard(props: EditorialPreviewCardProps) {
             <MockMedia title={entry.title} subtitle={isBlog ? props.entry.tags.join(" · ") : props.entry.sector} tone={isBlog ? "plum" : "blue"} />
           </div>
         ) : null}
-        <div data-preview-copy="" className={cn("flex min-w-0 flex-1 flex-col gap-3 px-1 pb-1", featured && "lg:min-h-full lg:px-2 lg:py-3")}>
+        <div data-preview-copy="" className={cn("flex min-w-0 flex-1 flex-col gap-3 px-1 pb-1", featured && "lg:min-h-full lg:px-2 lg:pt-0 lg:pb-3")}>
           <div className="min-w-0">
+            {featured ? meta : null}
             <h3 className={cn(
               "font-heading break-words text-xl leading-tight tracking-[-0.03em] text-white",
               featured && "text-2xl sm:text-3xl",
