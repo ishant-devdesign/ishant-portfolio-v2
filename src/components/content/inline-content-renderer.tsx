@@ -29,7 +29,7 @@ const MARKERS: MarkerDef[] = [
 /**
  * Supports nesting: **set of *repeatable* patterns.**
  * Classic static: bold, italic, code, highlight
- * Animated once: pop (jump + dots + gradient final), wavy (organic pen, ease [1,0,0,1])
+ * Animated: pop (flowing rainbow), wavy (organic pen, ease [1,0,0,1])
  */
 export function InlineContentRenderer({
   text,
