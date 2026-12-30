@@ -2,15 +2,11 @@
 
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Download, X } from "lucide-react";
+import { archiveDownloadUrl, isArchiveVideo } from "@/lib/archive-media";
 import { CustomVideoPlayer } from "@/components/ui/custom-video-player";
 import { PanZoomImage } from "@/components/shared/pan-zoom-image";
 import type { CreativeArchiveItem } from "@/lib/site-config";
-
-function isVideoUrl(url: string): boolean {
-  const videoExtensions = [".mp4", ".webm", ".ogg", ".mov", ".avi"];
-  return videoExtensions.some((ext) => url.toLowerCase().includes(ext));
-}
 
 export function MediaLightbox({
   items,
@@ -66,7 +62,8 @@ export function MediaLightbox({
   }
 
   const item = items[activeIndex];
-  const isVideo = isVideoUrl(item.url);
+  const isVideo = isArchiveVideo(item);
+  const downloadUrl = archiveDownloadUrl(item.url);
   const canNavigate = items.length > 1;
   const caption = item.description?.trim() || item.title?.trim() || "";
   const altLabel =
@@ -89,13 +86,27 @@ export function MediaLightbox({
             {activeIndex + 1} / {items.length}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/78 hover:bg-white/[0.08]"
-        >
-          <X className="size-4" /> Close
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {downloadUrl ? (
+            <a
+              href={downloadUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Download original"
+              title="Download original"
+              className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/78 hover:bg-white/[0.08]"
+            >
+              <Download className="size-4" />
+            </a>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/78 hover:bg-white/[0.08]"
+          >
+            <X className="size-4" /> Close
+          </button>
+        </div>
       </div>
 
       <div
