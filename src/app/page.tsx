@@ -13,20 +13,23 @@ import {
   getLiveWorkExperience,
 } from "@/lib/content";
 import { homeSections } from "@/lib/site-config";
+import { homeSearchCopy } from "@/lib/portfolio-search-copy";
 import type { Metadata } from "next";
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteSettings = await getLiveSiteSettings();
+  const search = homeSearchCopy(siteSettings);
 
   return {
     title: {
-      absolute: `${siteSettings.siteName} — ${siteSettings.roleLabel}`,
+      absolute: search.title,
     },
-    description: siteSettings.heroSubheading,
+    description: search.description,
     openGraph: {
-      title: siteSettings.siteName,
-      description: siteSettings.heroSubheading,
+      title: search.title,
+      description: search.description,
       type: "website",
+      url: "/",
       images: [
         {
           url: "/og-image.png",
@@ -38,8 +41,8 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title: siteSettings.siteName,
-      description: siteSettings.heroSubheading,
+      title: search.title,
+      description: search.description,
       images: ["/og-image.png"],
     },
     alternates: {

@@ -4,15 +4,14 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { StructuredData } from "@/components/seo/structured-data";
 import { getLiveBlogs } from "@/lib/content";
 import type { Metadata } from "next";
+import { BLOG_SEARCH_COPY } from "@/lib/portfolio-search-copy";
 
 export const metadata: Metadata = {
-  title: "Blog",
-  description:
-    "Thoughts on frontend development, UI/UX design, and building thoughtful digital experiences.",
+  title: BLOG_SEARCH_COPY.title,
+  description: BLOG_SEARCH_COPY.description,
   openGraph: {
-    title: "Blog — Ishant Kumar",
-    description:
-      "Thoughts on frontend development, UI/UX design, and building thoughtful digital experiences.",
+    title: BLOG_SEARCH_COPY.socialTitle,
+    description: BLOG_SEARCH_COPY.description,
     type: "website",
     url: "/blogs",
     siteName: "Ishant Kumar",
@@ -27,9 +26,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Blog — Ishant Kumar",
-    description:
-      "Thoughts on frontend development, UI/UX design, and building thoughtful digital experiences.",
+    title: BLOG_SEARCH_COPY.socialTitle,
+    description: BLOG_SEARCH_COPY.description,
     images: ["/og-image.png"],
   },
   alternates: {
@@ -48,8 +46,8 @@ export default async function BlogsPage() {
     <SiteShell>
       <StructuredData
         type="collectionPage"
-        title="Blog — Ishant Kumar"
-        description="Thoughts on frontend development, UI/UX design, and building thoughtful digital experiences."
+        title={BLOG_SEARCH_COPY.socialTitle}
+        description={BLOG_SEARCH_COPY.description}
         url="/blogs"
         items={published.map((blog) => ({
           name: blog.title,
