@@ -4,6 +4,7 @@ import { CustomCursor } from "../../src/components/motion/custom-cursor";
 import { CodeLab } from "../../src/components/content/code-block";
 
 const sample = {
+  layout: "stack",
   language: "tsx",
   showPreview: true,
   entry: "src/App.tsx",
