@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {useEffect,useState} from "react";
 import {usePathname} from "next/navigation";
-import {AnimatePresence,motion} from "framer-motion";
+import {AnimatePresence,motion,useReducedMotion} from "framer-motion";
 import {ArrowUpRight,AudioLines,ChevronDown,ChevronUp,Minimize2,Loader2,Pause,Play,SkipBack,SkipForward,Sparkles,X} from "lucide-react";
 import {cn} from "@/lib/utils";
 import {readerPillClass as pillClass} from "./reader-chrome";
@@ -14,6 +14,7 @@ const stepButton="flex size-8 items-center justify-center rounded-full text-whit
 
 export function PersistentReaderDock(){
   const pathname=usePathname();
+  const reduceMotion=useReducedMotion();
   const {reader,source,loading,error,stop}=useSiteReader();
   const [seek,setSeek]=useState<number|null>(null);
   const [transcriptCollapsed,setTranscriptCollapsed]=useState(false);
@@ -39,7 +40,7 @@ export function PersistentReaderDock(){
       title={`Expand audio player — ${source.title}`}
       data-cursor="Expand audio player"
       onClick={()=>setMinimized(false)}
-      className={cn(roundButton,"fixed bottom-6 left-4 z-[240] sm:left-6 md:left-auto md:right-6 xl:right-7 2xl:right-10",aboveScrollTop&&"md:bottom-[5.25rem]")}
+      className={cn(roundButton,"fixed bottom-6 left-4 z-[240] sm:left-6 md:left-auto md:right-6 xl:right-7 2xl:right-10 motion-safe:transition-[bottom] motion-safe:duration-[280ms] motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]",aboveScrollTop&&"md:bottom-[5.25rem]")}
       initial={{opacity:0,scale:0.9,y:12}} animate={{opacity:1,scale:1,y:0}} exit={{opacity:0,scale:0.9,y:12}}
       transition={{duration:0.22,ease:[0.22,1,0.36,1]}}>
       <AudioLines className={cn("size-5",reader.playing?"text-white":"text-white/55")}/>
@@ -53,7 +54,17 @@ export function PersistentReaderDock(){
     transition={{duration:0.25,ease:[0.22,1,0.36,1]}}>
       {transcript&&<div data-reader-transcript className={cn(pillClass,"flex-col items-stretch gap-2 rounded-2xl p-4")}>
         <div className="flex min-w-0 items-center gap-2 text-[11px] text-white/45"><AudioLines size={14} className="shrink-0"/><Link href={source.href} aria-label={`${source.title} — click to return to source`} data-cursor="Return to source" className="group/source relative -ml-1 flex w-fit min-w-0 max-w-full shrink items-center gap-1 rounded-full px-1.5 py-1 font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white"><span className="truncate">{source.title}</span><ArrowUpRight size={12} className="shrink-0 text-white/40 transition-colors group-hover/source:text-white group-focus-visible/source:text-white"/><span role="tooltip" className="pointer-events-none absolute bottom-full left-0 z-10 mb-2 whitespace-nowrap rounded-full border border-white/10 bg-black/90 px-2.5 py-1.5 text-[11px] text-white opacity-0 shadow-xl transition-opacity group-hover/source:opacity-100 group-focus-visible/source:opacity-100">Click to return to source</span></Link><span className="ml-auto hidden shrink-0 uppercase tracking-[.13em] sm:block">Now reading</span><button type="button" aria-label={transcriptCollapsed?"Expand transcript":"Collapse transcript"} aria-expanded={!transcriptCollapsed} aria-controls="reader-caption-panel" title={transcriptCollapsed?"Expand transcript":"Collapse transcript"} onClick={()=>setTranscriptCollapsed(value=>!value)} className="ml-auto flex size-7 shrink-0 items-center justify-center rounded-full text-white/65 sm:ml-0 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-white">{transcriptCollapsed?<ChevronUp size={16}/>:<ChevronDown size={16}/>}</button></div>
-        {!transcriptCollapsed&&<p id="reader-caption-panel" data-reader-caption className="min-h-10 text-sm leading-relaxed text-white/85">{reader.caption?<>{reader.caption.text.slice(0,reader.caption.wordStart)}<mark className="rounded bg-amber-200/25 px-0.5 text-white underline decoration-amber-200/60 underline-offset-2">{reader.caption.text.slice(reader.caption.wordStart,reader.caption.wordEnd)}</mark>{reader.caption.text.slice(reader.caption.wordEnd)}</>:(loading?"Loading the article…":error||reader.notice||"Preparing the voice…")}</p>}
+        {!transcriptCollapsed&&<p id="reader-caption-panel" data-reader-caption className="min-h-10 overflow-hidden text-sm leading-relaxed text-white/85">
+          <AnimatePresence initial={false} mode="wait">
+            {reader.caption?<motion.span key={reader.caption.text} data-reader-caption-line className="block"
+              initial={reduceMotion?false:{y:10,filter:"blur(8px)",opacity:0}}
+              animate={{y:0,filter:"blur(0px)",opacity:1}}
+              exit={reduceMotion?{transition:{duration:0}}:{y:-10,filter:"blur(8px)",opacity:0,transition:{duration:0.14,ease:[0.22,1,0.36,1]}}}
+              transition={{duration:reduceMotion?0:0.22,ease:[0.22,1,0.36,1]}}>
+              {reader.caption.text.slice(0,reader.caption.wordStart)}<mark className="rounded bg-amber-200/25 px-0.5 text-white underline decoration-amber-200/60 underline-offset-2">{reader.caption.text.slice(reader.caption.wordStart,reader.caption.wordEnd)}</mark>{reader.caption.text.slice(reader.caption.wordEnd)}
+            </motion.span>:<span key="reader-caption-placeholder">{loading?"Loading the article…":error||reader.notice||"Preparing the voice…"}</span>}
+          </AnimatePresence>
+        </p>}
       </div>}
       <div className="flex min-w-0 items-end gap-2">
         <button type="button" className={roundButton} disabled={Boolean(error)} data-cursor={busy?"Cancel":reader.playing?"Pause":"Listen"} aria-label={busy?"Cancel":reader.playing?"Pause reading":"Resume reading"} onClick={busy?stop:reader.toggle}>
