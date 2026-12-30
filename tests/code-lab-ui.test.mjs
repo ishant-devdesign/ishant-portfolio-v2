@@ -35,6 +35,8 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
     await page.frameLocator("iframe").getByRole("button",{name:"Count: 0"}).click();
     await page.frameLocator("iframe").getByRole("button",{name:"Count: 1"}).waitFor();
     assert.equal(await page.locator("[data-code-lab-shell]").count(), 1);
+    assert.equal(await page.getByRole("button",{name:"Split",exact:true}).getAttribute("aria-pressed"),"true");
+    assert.equal(await page.getByRole("button",{name:"Both",exact:true}).getAttribute("aria-pressed"),"false");
     await page.getByRole("button",{name:"Duplicate block"}).waitFor();
     await page.getByRole("button",{name:"Delete block"}).waitFor();
     await page.getByRole("button",{name:"File language"}).click();
@@ -85,6 +87,7 @@ test("edit files, rename, change modes, run, resize and use public controls",asy
     await page.getByRole("button",{name:"Both",exact:true}).click();
     await page.getByRole("button",{name:"src/App.tsx",exact:false}).click();
     await page.screenshot({path:"/tmp/code-lab-desktop.png",fullPage:true});
+    await page.getByRole("button",{name:"Split",exact:true}).click();
     await page.setViewportSize({width:390,height:844});
     await page.screenshot({path:"/tmp/code-lab-mobile.png",fullPage:true});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));

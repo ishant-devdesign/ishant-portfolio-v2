@@ -111,7 +111,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const entry = workspace.files.find(item => item.path === workspace.entry) ?? workspace.files[0];
   const mode = previewMode(entry.language);
   const visible = workspace.showPreview && !!mode;
-  const [layout, setLayout] = useState<Layout>("stack");
+  const [layout, setLayout] = useState<Layout>("split");
   const [mobile, setMobile] = useState(false);
   const [light, setLight] = useState(false);
   const [height, setHeight] = useState(320);
