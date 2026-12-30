@@ -101,10 +101,29 @@ test("shared reader fetches only on play and preserves playback across routes",a
   const mini=page.getByRole("button",{name:"Expand audio player"});await mini.waitFor();
   assert.equal(await dock.count(),0,"full dock replaced by compact button");
   assert.deepEqual(await page.evaluate(()=>({spoken:window.spoken.length,cancelled:window.cancelled})),beforeMinimize,"minimizing does not interrupt speech");
+  // Crossing the scroll-to-top threshold should move the existing compact
+  // player smoothly, without remounting it or disturbing the audio session.
+  await page.evaluate(()=>{document.body.style.minHeight="2200px";});
+  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector("[data-minimized-reader]")).opacity)>0.99);
+  const bottom=()=>mini.evaluate(el=>parseFloat(getComputedStyle(el).bottom));
+  assert.equal(await bottom(),24);
+  for(const [scrollY,from,to] of [[500,24,84],[0,84,24]]){
+    const frames=await page.evaluate(async scrollY=>{
+      const el=document.querySelector("[data-minimized-reader]");
+      window.scrollTo({top:scrollY,behavior:"instant"});
+      const samples=[];
+      for(let i=0;i<24;i++){await new Promise(requestAnimationFrame);samples.push(parseFloat(getComputedStyle(el).bottom));}
+      return samples;
+    },scrollY);
+    assert.ok(frames.some(value=>value>Math.min(from,to)+1&&value<Math.max(from,to)-1),"compact player slides through intermediate positions");
+    await page.waitForFunction(to=>Math.abs(parseFloat(getComputedStyle(document.querySelector("[data-minimized-reader]")).bottom)-to)<0.1,to);
+  }
+  assert.deepEqual(await page.evaluate(()=>({spoken:window.spoken.length,cancelled:window.cancelled})),beforeMinimize,"scroll movement does not interrupt speech");
+  await page.evaluate(()=>{document.body.style.minHeight="";});
   await mini.click();await dock.waitFor();
   await page.evaluate(()=>window.currentUtterance.onend());
   await page.waitForFunction(()=>window.spoken.length===2);
-  assert.equal(await page.locator("[data-reader-transcript] p").innerText(),"First full paragraph.");
+  await page.waitForFunction(()=>document.querySelector("[data-reader-caption]")?.textContent==="First full paragraph.");
   const track=page.locator("[data-reader-timeline-fill]");
   const range=dock.getByRole("slider",{name:"Reading progress"});
   await range.hover();
@@ -124,9 +143,26 @@ test("shared reader fetches only on play and preserves playback across routes",a
   });
 
   assert.ok((await track.evaluate(el=>parseFloat(getComputedStyle(el).borderTopLeftRadius)))>0,"timeline fill has round corners");
-  await page.evaluate(()=>window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("second")}));
+  const captionMotion=await page.evaluate(async()=>{
+    const line=document.querySelector("[data-reader-caption-line]");
+    const yOf=el=>new DOMMatrix(getComputedStyle(el).transform).m42;
+    window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("second")});
+    const frames=[];
+    for(let i=0;i<35;i++){
+      await new Promise(requestAnimationFrame);
+      const el=document.querySelector("[data-reader-caption-line]");
+      if(el)frames.push({outgoing:el===line,y:yOf(el),blur:getComputedStyle(el).filter});
+    }
+    return frames;
+  });
+  assert.ok(captionMotion.some(f=>f.outgoing&&f.y< -1&&f.blur!=="blur(0px)"),"old sentence lifts and blurs");
+  assert.ok(captionMotion.some(f=>!f.outgoing&&f.y>1&&f.blur!=="blur(0px)"),"new sentence rises and sharpens");
   await page.waitForFunction(()=>document.querySelector("[data-reader-caption] mark")?.textContent==="second");
   assert.ok((await page.locator("[data-reader-caption]").innerText()).startsWith("This is a second sentence"),"caption advances to next spoken line");
+  await page.evaluate(()=>{window.captionLine=document.querySelector("[data-reader-caption-line]");window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("sentence")});});
+  await page.waitForFunction(()=>document.querySelector("[data-reader-caption] mark")?.textContent==="sentence");
+  assert.ok(await page.evaluate(()=>window.captionLine===document.querySelector("[data-reader-caption-line]")),"word highlights do not restart sentence animation");
+  await page.evaluate(()=>window.currentUtterance.onboundary({charIndex:window.currentUtterance.text.indexOf("second")}));
   const spoken=await page.evaluate(()=>window.spoken.length);
   const canceledBeforeNavigation=await page.evaluate(()=>window.cancelled);
   await page.getByRole("button",{name:"First",exact:true}).click();
