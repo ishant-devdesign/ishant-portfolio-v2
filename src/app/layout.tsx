@@ -153,33 +153,33 @@ export const metadata: Metadata = {
 
   icons: {
     icon: [
+      // Keep a conventional, square fallback for crawlers and older browsers.
       {
-        url: "/favicon.ico",
-        sizes: "any",
+        url: "/favicon.ico?v=theme-2",
+        sizes: "16x16 32x32 48x48",
+        type: "image/x-icon",
       },
       {
-        url: "/favicon.svg",
+        url: "/favicon.svg?v=theme-2",
+        sizes: "any",
         type: "image/svg+xml",
       },
+      // Explicit theme variants are last so equally suitable browser-tab icons
+      // prefer these over the generic fallback. PWA images belong to the
+      // manifest, not to the tab icon candidate list.
       {
-        url: "/favicon-96x96.png",
-        sizes: "96x96",
-        type: "image/png",
+        url: "/favicon-light.ico?v=theme-2",
+        sizes: "16x16 32x32 48x48",
+        type: "image/x-icon",
+        media: "(prefers-color-scheme: light)",
       },
       {
-        url: "/web-app-manifest-192x192.png",
-        sizes: "192x192",
-        type: "image/png",
-      },
-      {
-        url: "/web-app-manifest-512x512.png",
-        sizes: "512x512",
-        type: "image/png",
+        url: "/favicon-dark.ico?v=theme-2",
+        sizes: "16x16 32x32 48x48",
+        type: "image/x-icon",
+        media: "(prefers-color-scheme: dark)",
       },
     ],
-
-    shortcut: "/favicon.ico",
-
     apple: "/apple-touch-icon.png",
   },
 
