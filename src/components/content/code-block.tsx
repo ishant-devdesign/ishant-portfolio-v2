@@ -30,7 +30,7 @@ import { Check, Code, Copy, FileCode, FolderOpen, Monitor, Smartphone, Play, Ref
 import { CODE_LANGUAGES, readCodeWorkspace, serializeCodeWorkspace, validFilePath, languageForPath, languageLabel, defaultFileName, normalizeCodeLanguage, previewMode, codeLabDocument, MAX_CODE_FILES, MAX_FILE_CHARS, type CodeWorkspace, type CodeFile } from "@/lib/code-lab";
 import { cn } from "@/lib/utils";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import { codeFormatParser, formatCode } from "@/lib/code-format";
+import { codeFormatParser, formatCode, formatCodeOnEnter } from "@/lib/code-format";
 
 SyntaxHighlighter.registerLanguage("jsx", jsx);
 SyntaxHighlighter.registerLanguage("tsx", tsx);
@@ -125,6 +125,16 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   const latest = useRef({ data, workspace, onChange });
   useLayoutEffect(() => { latest.current = { data, workspace, onChange }; }, [data, workspace, onChange]);
   const pendingFormats = useRef(new Set<string>());
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const inputVersion = useRef(0);
+  const pendingCaret = useRef<{ element: HTMLTextAreaElement; path: string; code: string; cursor: number } | null>(null);
+  useLayoutEffect(() => {
+    const caret = pendingCaret.current;
+    if (!caret) return;
+    pendingCaret.current = null;
+    if (caret.path === file.path && caret.code === file.code && textareaRef.current === caret.element &&
+      document.activeElement === caret.element) caret.element.setSelectionRange(caret.cursor, caret.cursor);
+  }, [file.path, file.code]);
   const [copied, setCopied] = useState(false);
   const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
@@ -153,27 +163,36 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
     return () => { active = false; };
   }, [editable, file.code, file.language, formatKey, formatSupported, showCode]);
 
-  async function formatFile(target: CodeFile, manual = false) {
+  async function formatFile(target: CodeFile, manual = false, enter?: { element: HTMLTextAreaElement; cursor: number; version: number }) {
     if (!onChange || !codeFormatParser(target.language) || !target.code.trim()) return;
-    const key = target.path + "\0" + target.code;
+    const key = target.path + "\0" + target.code + (enter ? "\0enter:" + enter.version : "");
     if (pendingFormats.current.has(key)) return;
     pendingFormats.current.add(key);
     setFormatting(true);
     setFormatMessage("");
     try {
-      const code = await formatCode(target.code, target.language);
+      const result = enter ? await formatCodeOnEnter(target.code, target.language, enter.cursor) : { code: await formatCode(target.code, target.language), cursor: 0 };
+      const { code } = result;
       if (!mounted.current) return;
       const current = latest.current;
       const unchanged = current.workspace.files.find(item => item.path === target.path);
       // A slow formatter must never overwrite newer edits or recreate deleted files.
-      if (!unchanged || unchanged.code !== target.code || unchanged.language !== target.language) return;
+      if (!current.onChange || !unchanged || unchanged.code !== target.code || unchanged.language !== target.language || (!manual && !current.data.autoFormat)) return;
+      // An Enter-triggered formatter may resolve after another keystroke or
+      // navigation. Never disturb a newer edit, selection or focus.
+      if (enter && (inputVersion.current !== enter.version || textareaRef.current !== enter.element ||
+        document.activeElement !== enter.element || enter.element.value !== target.code ||
+        enter.element.selectionStart !== enter.cursor || enter.element.selectionEnd !== enter.cursor)) return;
       if (code !== target.code) {
         const next = { ...current.workspace, files: current.workspace.files.map(item => item.path === target.path ? { ...item, code } : item) };
-        current.onChange?.({ ...current.data, ...serializeCodeWorkspace(next) });
+        if (enter) pendingCaret.current = { element: enter.element, path: target.path, code, cursor: result.cursor };
+        update(next);
+      } else if (enter && result.cursor !== enter.cursor) {
+        enter.element.setSelectionRange(result.cursor, result.cursor);
       }
       if (manual) setFormatMessage(code === target.code ? "Already formatted" : "Formatted");
     } catch {
-      if (mounted.current) setFormatMessage("Could not format this file. Check the syntax; the source was preserved.");
+      if (mounted.current && !enter) setFormatMessage("Could not format this file. Check the syntax; the source was preserved.");
     } finally {
       pendingFormats.current.delete(key);
       if (mounted.current) setFormatting(pendingFormats.current.size > 0);
@@ -227,9 +246,14 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
   }, []);
 
   function update(next: CodeWorkspace) {
-    onChange?.({ ...data, ...serializeCodeWorkspace(next) });
+    const current = latest.current;
+    const nextData = { ...current.data, ...serializeCodeWorkspace(next) };
+    latest.current = { ...current, workspace: next, data: nextData };
+    current.onChange?.(nextData);
   }
   function changeFile(patch: Partial<CodeFile>) {
+    const workspace = latest.current.workspace;
+    const file = workspace.files.find(item => item.path === activePath) ?? workspace.files[0];
     const nextPath = patch.language && workspace.files.length === 1 && file.path === defaultFileName(file.language)
       ? defaultFileName(patch.language) : file.path;
     update({ ...workspace, entry: workspace.entry === file.path ? nextPath : workspace.entry,
@@ -237,6 +261,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
     if (nextPath !== file.path) setActivePath(nextPath);
   }
   function addFile() {
+    const workspace = latest.current.workspace;
     const path = fileName.trim();
     if (!validFilePath(path)) { setError("Use a relative filename, e.g. components/Card.tsx."); return; }
     if (workspace.files.some(item => item.path === path)) { setError("That file already exists."); return; }
@@ -245,6 +270,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
     setActivePath(path); setFileName(""); setError(""); setExplore(true);
   }
   function renameFile() {
+    const workspace = latest.current.workspace;
     const path = fileName.trim();
     if (!validFilePath(path)) { setError("Use a valid relative filename."); return; }
     if (path !== file.path && workspace.files.some(item => item.path === path)) { setError("That file already exists."); return; }
@@ -253,6 +279,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
     setActivePath(path); setFileName(""); setError("");
   }
   function deleteFile() {
+    const workspace = latest.current.workspace;
     if (workspace.files.length < 2) return;
     const files = workspace.files.filter(item => item.path !== file.path);
     update({ ...workspace, files, entry: workspace.entry === file.path ? files[0].path : workspace.entry });
@@ -285,8 +312,17 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
       </div>
       {editable && formatMessage ? <p role="status" className="border-b border-white/8 px-4 py-2 text-xs text-white/65">{formatMessage}</p> : null}
       {editable ? (
-        <textarea aria-label={"Code in " + file.path} value={file.code} maxLength={MAX_FILE_CHARS}
-          onChange={event => changeFile({ code: event.target.value })}
+        <textarea ref={textareaRef} aria-label={"Code in " + file.path} value={file.code} maxLength={MAX_FILE_CHARS}
+          onChange={event => {
+            const element = event.currentTarget;
+            const code = element.value;
+            const version = ++inputVersion.current;
+            const native = event.nativeEvent as InputEvent;
+            changeFile({ code });
+            if (autoFormat && !native.isComposing && (native.inputType === "insertLineBreak" || native.inputType === "insertParagraph")) {
+              void formatFile({ ...file, code }, false, { element, cursor: element.selectionStart, version });
+            }
+          }}
           onBlur={() => { if (autoFormat) void formatFile(file); }}
           wrap={wrap ? "soft" : "off"} spellCheck={false} autoCapitalize="off" autoCorrect="off"
           placeholder="// Write your code here"
@@ -360,9 +396,18 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
             onChange={language => changeFile({ language })} searchable searchPlaceholder="Search languages…" emptyLabel="No matching languages."/>
         </div>
         <button type="button" className={cn(control, workspace.showPreview && activeControl)} disabled={!mode && !workspace.showPreview} aria-pressed={workspace.showPreview}
-          onClick={() => update({ ...workspace, showPreview: !workspace.showPreview })}><Play size={14}/>{workspace.showPreview ? "Preview: On" : "Preview: Off"}</button>
+          onClick={() => {
+            const workspace = latest.current.workspace;
+            update({ ...workspace, showPreview: !workspace.showPreview });
+          }}><Play size={14}/>{workspace.showPreview ? "Preview: On" : "Preview: Off"}</button>
         <button type="button" className={cn(control, autoFormat && activeControl)} aria-pressed={autoFormat}
-          onClick={() => onChange?.({ ...data, autoFormat: !autoFormat })}><WandSparkles size={14}/> Auto-format: {autoFormat ? "On" : "Off"}</button>
+          title="Automatically format supported code on Enter or when leaving a file"
+          onClick={() => {
+            const current = latest.current;
+            const nextData = { ...current.data, autoFormat: !current.data.autoFormat };
+            latest.current = { ...current, data: nextData };
+            current.onChange?.(nextData);
+          }}><WandSparkles size={14}/> Auto-format: {autoFormat ? "On" : "Off"}</button>
         <button type="button" className={cn(control, manage && activeControl)} aria-expanded={manage} onClick={() => {setManage(current => !current); setFileName(""); setError("");}}><FolderOpen size={14}/> Manage files</button>
         {!mode ? <p className="basis-full text-xs text-white/55">{languageLabel(entry.language)} is displayed as highlighted code; it needs an external runtime to execute.</p> : null}
       </div> : null}
@@ -400,7 +445,7 @@ export function CodeLab({ data, onChange, dragHandle, onDuplicate, onDelete }: {
           <div className="flex items-center gap-2 text-xs text-white/60"><span>Entry file</span>
             <DropdownSelect ariaLabel="Entry file" className="w-52 max-w-full" buttonClassName={dropdownButton} value={workspace.entry}
               options={workspace.files.map(item => ({ value: item.path, label: item.path }))}
-              onChange={entry => update({ ...workspace, entry })} searchable={workspace.files.length > 6} searchPlaceholder="Search files…" emptyLabel="No matching files."/>
+              onChange={entry => update({ ...latest.current.workspace, entry })} searchable={workspace.files.length > 6} searchPlaceholder="Search files…" emptyLabel="No matching files."/>
           </div>
         </div> : null}
       </div>
